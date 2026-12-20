@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kingshot Rally Coordinator v2</title>
+<meta name="claude:search" content="A rally coordinator for Kingshot castle battles. Place rally leaders on a castle map, set march times and teams, and see a timeline of each player's wait, rally fill, march, hold and return. A live synced countdown tells every leader when to launch.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#0e1117; --bg2:#161b27; --bg3:#1c2333; --bg4:#242d3f;
+  --border:rgba(255,255,255,0.07); --border2:rgba(255,255,255,0.12);
+  --blue:#4f8ef7; --blue-dim:rgba(79,142,247,0.15); --blue-hover:#6aa0f9;
+  --red:#f05252; --red-dim:rgba(240,82,82,0.15);
+  --green:#31c48d; --green-dim:rgba(49,196,141,0.15);
+  --orange:#f59e0b; --orange-dim:rgba(245,158,11,0.15);
+  --gold:#c8923a;
+  --text:#e2e8f0; --text-dim:#8892a4; --text-muted:#5a6578;
+  --radius:12px; --radius-sm:8px;
+  --sans:'Inter',system-ui,-apple-system,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;font-size:14px;line-height:1.5;-webkit-text-size-adjust:100%;}
+.app{max-width:1240px;margin:0 auto;padding:24px 20px 60px;}
+.lobby-wrap{max-width:560px;margin:0 auto;}
+.header{margin-bottom:22px;}
+.header h1{font-size:24px;font-weight:700;letter-spacing:-.3px;}
+.header h1 span{color:var(--blue);}
+.header-sub{font-size:13px;color:var(--text-dim);margin-top:3px;}
+
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:18px 20px;margin-bottom:12px;min-width:0;}
+.card-title{font-size:13px;font-weight:600;margin-bottom:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.card-title-sub{font-size:12px;font-weight:400;color:var(--text-dim);}
+.spacer{flex:1;}
+
+.btn{font-family:var(--sans);font-size:13px;font-weight:500;border-radius:var(--radius-sm);border:1px solid var(--border2);background:var(--bg3);color:var(--text);padding:7px 16px;cursor:pointer;transition:background .15s,color .15s;white-space:nowrap;}
+.btn:hover{background:var(--bg4);}
+.btn.primary{background:var(--blue);color:#fff;border-color:transparent;font-weight:600;}
+.btn.primary:hover{background:var(--blue-hover);}
+.btn.danger{background:var(--red-dim);color:var(--red);border-color:rgba(240,82,82,.25);}
+.btn.ghost{background:transparent;border-color:var(--border);color:var(--text-dim);}
+.btn.ghost:hover{background:var(--bg3);color:var(--text);}
+.btn.sm{font-size:12px;padding:5px 11px;border-radius:6px;}
+.btn.xs{font-size:11px;padding:3px 8px;border-radius:6px;}
+.btn.on{border-color:var(--orange);color:var(--orange);background:var(--orange-dim);}
+.btn:disabled{opacity:.4;cursor:not-allowed;}
+
+.input{background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius-sm);color:var(--text);font-family:var(--sans);font-size:14px;padding:9px 12px;outline:none;width:100%;}
+.input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(79,142,247,.12);}
+.input::placeholder{color:var(--text-muted);}
+select.input{appearance:auto;}
+
+.top-bar{display:flex;align-items:center;justify-content:space-between;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:10px 16px;margin-bottom:10px;flex-wrap:wrap;gap:8px;}
+.room-code-display{font-size:18px;font-weight:700;letter-spacing:.5px;}
+.room-label{font-size:11px;color:var(--text-dim);}
+.conn-pill{display:flex;align-items:center;gap:6px;background:var(--green-dim);border:1px solid rgba(49,196,141,.2);border-radius:20px;padding:4px 10px;font-size:12px;color:var(--green);font-weight:500;}
+.conn-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse-dot 1.5s ease-in-out infinite;}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.3}}
+.share-row{display:flex;gap:8px;align-items:center;background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 12px;margin-bottom:10px;}
+.share-url{flex:1;font-family:var(--mono);font-size:12px;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.status-strip{display:flex;align-items:center;gap:8px;padding:8px 14px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:12px;font-size:12px;color:var(--text-dim);flex-wrap:wrap;}
+.me-tag{background:var(--blue-dim);color:var(--blue);border:1px solid rgba(79,142,247,.2);border-radius:4px;padding:1px 6px;font-size:11px;font-weight:500;}
+.role-badge{border-radius:20px;padding:2px 10px;font-size:11px;font-weight:600;}
+.role-badge.coordinator{background:var(--orange-dim);color:var(--orange);border:1px solid rgba(245,158,11,.2);}
+.role-badge.viewer{background:var(--blue-dim);color:var(--blue);border:1px solid rgba(79,142,247,.2);}
+.lobby-row{display:flex;gap:8px;margin-bottom:10px;}
+.room-big-input{flex:1;min-width:0;background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius-sm);color:var(--text);font-family:var(--mono);font-size:18px;letter-spacing:.12em;text-transform:uppercase;padding:12px 14px;outline:none;}
+.room-big-input:focus{border-color:var(--blue);}
+.room-big-input::placeholder{color:var(--text-muted);font-size:13px;letter-spacing:.02em;text-transform:none;font-family:var(--sans);}
+.role-select-row{display:flex;gap:8px;margin-top:12px;}
+.role-btn{flex:1;font-family:var(--sans);font-size:13px;font-weight:500;border:1.5px solid var(--border2);background:var(--bg3);color:var(--text-dim);padding:12px;cursor:pointer;border-radius:var(--radius-sm);}
+.role-btn.selected-coord{border-color:var(--orange);color:var(--orange);background:var(--orange-dim);}
+.role-btn.selected-viewer{border-color:var(--blue);color:var(--blue);background:var(--blue-dim);}
+.how-step{display:flex;gap:12px;align-items:flex-start;font-size:13px;color:var(--text-dim);}
+.how-step strong{color:var(--text);}
+.step-num{width:24px;height:24px;border-radius:6px;background:var(--blue-dim);color:var(--blue);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+
+/* Control strip */
+.go-btn{width:100%;font-family:var(--sans);font-size:18px;font-weight:700;border-radius:var(--radius);border:none;background:var(--blue);color:#fff;padding:16px;cursor:pointer;letter-spacing:.02em;}
+.go-btn:hover{background:var(--blue-hover);}
+.go-btn.counter{background:var(--red);}
+.go-btn:disabled{opacity:.4;cursor:not-allowed;}
+.ctl-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;}
+.next-bar{display:flex;align-items:center;gap:14px;background:var(--bg3);border:1.5px solid var(--border2);border-radius:var(--radius);padding:10px 18px;min-height:64px;}
+.next-bar .big{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-1px;min-width:70px;}
+.next-bar .who{font-size:14px;color:var(--text-dim);}
+.next-bar .who b{color:var(--text);}
+
+/* Tabs */
+.tabs{display:flex;gap:4px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:4px;margin:12px 0;}
+.tab{flex:1;font-family:var(--sans);font-size:13px;font-weight:600;padding:8px;border:none;border-radius:8px;background:transparent;color:var(--text-dim);cursor:pointer;}
+.tab.active{background:var(--bg4);color:var(--text);}
+
+/* Castle layout */
+.castle-layout{display:grid;grid-template-columns:minmax(0,auto) minmax(280px,1fr);gap:12px;align-items:start;}
+@media (max-width:999px){.castle-layout{grid-template-columns:minmax(0,1fr);}}
+.map-holder{position:relative;margin:0 auto;touch-action:manipulation;user-select:none;-webkit-user-select:none;}
+.tile{position:absolute;border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;line-height:1.05;}
+.tile.empty{background:rgba(180,192,205,0.55);border:1px solid rgba(160,175,190,0.5);}
+.tile.empty:hover{filter:brightness(1.15);}
+.tile.ro{cursor:default;}
+.tile.drop{outline:2.5px dashed #fbbf24;outline-offset:-2px;}
+.tile.sel{outline:2.5px solid #fbbf24;outline-offset:1px;}
+.tile.mine{outline:2.5px solid #fff;outline-offset:1px;}
+.tile .ini{font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);}
+.tile .sub{font-family:var(--mono);font-weight:600;color:rgba(255,255,255,.85);}
+.tile .sub.none{color:#fcd34d;}
+.tile.placing-target.empty{background:rgba(251,191,36,0.35);}
+.map-border{position:absolute;border:2px solid #ef4444;border-radius:3px;pointer-events:none;}
+.castle-box{position:absolute;background:rgba(240,244,248,.92);border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#1f2937;text-align:center;padding:4px;pointer-events:none;}
+.castle-box .t{font-weight:800;letter-spacing:.08em;}
+.castle-box .h{font-size:11px;font-weight:600;margin-top:4px;}
+.turret{position:absolute;background:#475569;color:#fff;border-radius:4px;display:flex;align-items:center;justify-content:center;font-weight:800;border:1.5px solid #94a3b8;pointer-events:none;}
+.map-hint{font-size:12px;color:var(--text-muted);margin-top:10px;}
+.placing-banner{display:flex;align-items:center;gap:8px;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.4);color:#fbbf24;border-radius:8px;padding:6px 10px;font-size:12px;margin-bottom:10px;}
+
+/* Teams + players */
+.team-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);}
+.team-row:last-child{border-bottom:none;}
+.team-dot{width:12px;height:12px;border-radius:4px;flex-shrink:0;}
+.team-name{flex:1;min-width:0;background:transparent;border:none;border-bottom:1.5px solid transparent;color:var(--text);font-family:var(--sans);font-size:13px;font-weight:600;outline:none;padding:2px 2px;}
+.team-name:focus{border-color:var(--blue);}
+.offset-ctl{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--text-dim);}
+.offset-ctl button{background:var(--bg3);border:1px solid var(--border2);border-radius:6px;color:var(--text-dim);cursor:pointer;font-size:14px;padding:1px 8px;line-height:1.2;}
+.offset-ctl .v{font-family:var(--mono);font-weight:600;color:var(--orange);min-width:30px;text-align:center;}
+.p-row{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;border:1px solid transparent;}
+.p-row:hover{background:var(--bg3);}
+.p-row.sel{border-color:#fbbf24;background:rgba(251,191,36,.08);}
+.p-row[draggable=true]{cursor:grab;}
+.avatar{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;flex-shrink:0;}
+.p-name{flex:1;min-width:60px;background:transparent;border:none;border-bottom:1.5px solid var(--border2);color:var(--text);font-family:var(--sans);font-size:13px;font-weight:600;outline:none;padding:2px 2px;}
+.p-name:focus{border-color:var(--blue);}
+.march-in{background:var(--bg4);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-family:var(--mono);font-size:14px;padding:4px 6px;outline:none;text-align:center;width:62px;}
+.march-in:focus{border-color:var(--blue);}
+.march-in.bad{border-color:var(--orange);}
+.team-sel{font-family:var(--sans);font-size:11px;font-weight:600;border-radius:20px;border:1.5px solid var(--border2);background:var(--bg4);color:var(--text-dim);padding:3px 6px;cursor:pointer;outline:none;max-width:84px;}
+.pill{font-size:10px;font-weight:600;padding:1px 6px;border-radius:20px;border:1px solid;white-space:nowrap;}
+.tile-tag{font-family:var(--mono);font-size:10px;color:var(--text-muted);min-width:38px;text-align:center;cursor:pointer;}
+.tile-tag.unplaced{color:#fbbf24;}
+.remove-btn{background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:18px;padding:0 4px;line-height:1;border-radius:4px;}
+.remove-btn:hover{color:var(--red);background:var(--red-dim);}
+.section-label{font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em;margin:10px 0 4px;}
+.empty-note{border:1.5px dashed var(--border2);border-radius:8px;padding:14px;text-align:center;color:var(--text-muted);font-size:12px;}
+
+/* Timeline */
+.tl-controls{display:flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap;}
+.tl-summary{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
+.tl-chip{background:var(--bg3);border:1px solid var(--border);border-left:3px solid;border-radius:8px;padding:6px 10px;font-size:12px;color:var(--text-dim);}
+.tl-chip b{color:var(--text);}
+.tl-warn{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.35);color:#fbbf24;border-radius:8px;padding:6px 10px;font-size:12px;margin-bottom:10px;}
+.tl-warn div+div{margin-top:2px;}
+.tl-wrap{overflow-x:auto;overflow-y:hidden;border:1px solid var(--border);border-radius:8px;background:var(--bg);-webkit-overflow-scrolling:touch;}
+.tl-inner{position:relative;}
+.tl-axis{display:flex;height:24px;border-bottom:1px solid var(--border);position:relative;}
+.tl-axis .lbl-space,.tl-label{position:sticky;left:0;z-index:3;background:var(--bg2);flex-shrink:0;}
+.tl-axis .lbl-space{border-right:1px solid var(--border);font-size:10px;color:var(--text-muted);display:flex;align-items:center;padding-left:8px;}
+.tl-tick{position:absolute;top:0;height:100%;border-left:1px solid rgba(255,255,255,.08);font-size:10px;color:var(--text-muted);padding-left:3px;font-family:var(--mono);white-space:nowrap;}
+.tl-gridline{position:absolute;top:24px;bottom:0;border-left:1px dashed rgba(255,255,255,.05);pointer-events:none;}
+.tl-break{position:absolute;top:24px;bottom:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.03) 0 6px,rgba(255,255,255,.07) 6px 12px);pointer-events:none;border-left:1px dashed rgba(255,255,255,.15);border-right:1px dashed rgba(255,255,255,.15);}
+.tl-break-lbl{position:absolute;top:0;height:24px;display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--text-dim);font-family:var(--mono);background:var(--bg3);}
+.tl-team{display:flex;height:24px;align-items:center;border-bottom:1px solid var(--border);}
+.tl-team .tl-label{height:100%;display:flex;flex-direction:row;align-items:center;gap:6px;padding-left:8px;font-size:11px;font-weight:700;border-right:1px solid var(--border);}
+.tl-row{display:flex;height:36px;border-bottom:1px solid var(--border);position:relative;}
+.tl-row.mine{background:rgba(255,255,255,.04);}
+.tl-label{display:flex;flex-direction:column;justify-content:center;padding:0 8px;border-right:1px solid var(--border);overflow:hidden;}
+.tl-label .n{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px;}
+.tl-label .m{font-size:10px;color:var(--text-dim);font-family:var(--mono);white-space:nowrap;}
+.tl-track{position:relative;flex-shrink:0;}
+.seg{position:absolute;top:8px;height:20px;border-radius:4px;font-size:10px;font-weight:600;color:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;cursor:pointer;font-family:var(--mono);}
+.seg.past{opacity:.38;}
+.seg.cur{box-shadow:0 0 0 1.5px #fff;}
+.seg.open{-webkit-mask-image:linear-gradient(90deg,#000 70%,transparent);mask-image:linear-gradient(90deg,#000 70%,transparent);}
+.seg.planned-hold{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.0) 0 5px,rgba(255,255,255,.18) 5px 10px)!important;}
+.tl-land{position:absolute;top:24px;bottom:0;border-left:2px solid;opacity:.7;pointer-events:none;z-index:1;}
+.tl-now{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.7);z-index:2;pointer-events:none;display:none;}
+.tl-legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:var(--text-dim);}
+.tl-legend span{display:inline-flex;align-items:center;gap:5px;}
+.tl-legend i{width:12px;height:8px;border-radius:2px;display:inline-block;}
+.succ-btn{font-family:var(--sans);font-size:10px;font-weight:700;border-radius:5px;border:1px solid rgba(49,196,141,.5);background:rgba(49,196,141,.12);color:var(--green);padding:1px 6px;cursor:pointer;}
+
+/* List tab */
+.l-row{display:flex;flex-direction:column;gap:7px;background:var(--bg3);border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:8px;}
+.l-top{display:flex;align-items:center;gap:10px;}
+.l-name{font-size:14px;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.l-march{font-family:var(--mono);font-size:12px;color:var(--text-dim);}
+.l-stage{font-size:11px;font-weight:700;letter-spacing:.03em;}
+.l-prog{display:flex;align-items:center;gap:12px;}
+.l-bar{flex:1;height:6px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden;}
+.l-bar>div{height:100%;border-radius:99px;width:0;}
+.l-cd{font-family:var(--mono);font-size:12px;font-weight:600;width:48px;text-align:right;}
+
+/* Me card */
+.me-card{border-width:2px;}
+.me-stage{font-size:13px;font-weight:700;letter-spacing:.06em;}
+.me-cd{font-size:54px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-2px;line-height:1.05;}
+.me-sub{font-size:13px;color:var(--text-dim);}
+
+/* Modal / tooltip / toast */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:100;padding:16px;}
+.modal-bg.show{display:flex;}
+.modal{background:var(--bg2);border:1px solid var(--border2);border-radius:var(--radius);padding:18px;width:100%;max-width:380px;max-height:90vh;overflow:auto;}
+.modal h3{font-size:15px;margin-bottom:12px;}
+.field{margin-bottom:10px;}
+.field label{display:block;font-size:11px;color:var(--text-dim);margin-bottom:4px;font-weight:600;}
+.modal-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;}
+.tip{position:fixed;z-index:200;background:#0b0f17;border:1px solid var(--border2);border-radius:8px;padding:8px 10px;font-size:12px;pointer-events:none;display:none;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:240px;}
+.tip b{display:block;margin-bottom:2px;}
+.tip .r{font-family:var(--mono);color:var(--text-dim);}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(120px);background:var(--bg2);border:1px solid var(--border2);border-radius:var(--radius-sm);box-shadow:0 8px 32px rgba(0,0,0,.4);padding:10px 20px;font-size:13px;font-weight:500;transition:transform .3s ease,opacity .3s;z-index:9999;max-width:92vw;text-align:center;opacity:0;visibility:hidden;}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1;visibility:visible;}
+@media (max-width:600px){
+  .app{padding:14px 10px 50px;}
+  .card{padding:14px 12px;}
+  .header h1{font-size:20px;}
+  .share-row{display:none;}
+  .me-cd{font-size:44px;}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <h1>🏰 Kingshot <span>Rally</span> Coordinator</h1>
+    <div class="header-sub">Castle map · team timing · live stage timeline</div>
+  </div>
+
+  <!-- LOBBY -->
+  <div id="lobby-screen" class="lobby-wrap">
+    <div class="card">
+      <div class="card-title">🔗 Join Room</div>
+      <div class="lobby-row">
+        <input class="room-big-input" id="room-input" type="text" placeholder="Room code (e.g. VIPER42)" maxlength="12" autocomplete="off" spellcheck="false">
+        <button class="btn" id="gen-btn">↺ Gen</button>
+      </div>
+      <input class="input" id="name-input" type="text" placeholder="Your name (e.g. MkUltra)" maxlength="16" autocomplete="off">
+      <div class="role-select-row">
+        <button class="role-btn" id="role-coord">⌖ Coordinator</button>
+        <button class="role-btn selected-viewer" id="role-viewer">▶ Rally Leader</button>
+      </div>
+      <div style="font-size:11px;color:var(--text-muted);margin-top:8px;">The coordinator places players on the castle map, sets march times and teams, and fires GO. Rally leaders see their own cue and the live timeline.</div>
+      <button class="btn primary" id="join-btn" style="width:100%;padding:13px;font-size:16px;margin-top:14px;">Enter Room</button>
+    </div>
+    <div class="card">
+      <div class="card-title">💡 How it works</div>
+      <div style="display:grid;gap:12px;">
+        <div class="how-step"><div class="step-num">1</div><span>The <strong>Coordinator</strong> drops each rally leader onto their tile on the <strong>Castle</strong> map, enters their march time and picks a team.</span></div>
+        <div class="how-step"><div class="step-num">2</div><span>Each team lands together. Later teams land a set number of seconds after Team A.</span></div>
+        <div class="how-step"><div class="step-num">3</div><span>The <strong>Timeline</strong> shows every player's wait, rally fill, march, hold and return. It updates as you edit.</span></div>
+        <div class="how-step"><div class="step-num">4</div><span>Hit <strong style="color:var(--blue)">GO</strong>: a 10-second countdown starts on every screen, and the timeline goes live.</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SESSION -->
+  <div id="session-screen" style="display:none;">
+    <div class="top-bar">
+      <div><div class="room-label">ROOM</div><div class="room-code-display" id="room-display"></div></div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <div class="conn-pill"><span class="conn-dot"></span><span id="conn-status">Connecting…</span></div>
+        <button class="btn sm ghost" id="leave-btn">Leave</button>
+      </div>
+    </div>
+    <div class="share-row">
+      <span class="share-url" id="share-url-display"></span>
+      <button class="btn sm" id="copy-btn">Copy Link</button>
+    </div>
+    <div class="status-strip">
+      <span id="my-name-display" style="color:var(--text);font-weight:600;"></span>
+      <span class="me-tag">YOU</span>
+      <span id="my-role-badge"></span>
+      <span id="iam-wrap" style="display:none;align-items:center;gap:6px;">· I am <select class="team-sel" id="iam-select" style="max-width:150px;"></select></span>
+      <span class="spacer"></span>
+      <span id="viewer-count" style="color:var(--text-muted);">0 connected</span>
+    </div>
+
+    <div id="me-card-wrap"></div>
+    <div id="control"></div>
+
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-tab="castle">🏰 Castle</button>
+      <button class="tab" data-tab="timeline">📊 Timeline</button>
+      <button class="tab" data-tab="list">☰ List</button>
+    </div>
+
+    <div id="tab-castle">
+      <div class="castle-layout">
+        <div class="card" id="map-card">
+          <div class="card-title">🏰 Castle map <span class="card-title-sub" id="map-sub"></span></div>
+          <div id="placing-banner"></div>
+          <div class="map-holder" id="map"></div>
+          <div class="map-hint" id="map-hint"></div>
+        </div>
+        <div id="side"></div>
+      </div>
+      <div id="timeline-inline"></div>
+    </div>
+    <div id="tab-timeline" style="display:none;"></div>
+    <div id="tab-list" style="display:none;"><div class="card"><div class="card-title">☰ Rally leaders <span class="card-title-sub" id="list-sub"></span></div><div id="list"></div></div></div>
+
+    <div class="card" id="timeline-card">
+      <div class="card-title">📊 Stage timeline <span class="card-title-sub" id="tl-mode"></span>
+        <div class="tl-controls">
+          <button class="btn xs" id="tl-compress" title="Squeeze the long rally-fill stretch so launches and landings are readable">Compress fill</button>
+          <button class="btn xs" id="tl-zoom-out">−</button>
+          <button class="btn xs" id="tl-fit">Fit</button>
+          <button class="btn xs" id="tl-zoom-in">+</button>
+        </div>
+      </div>
+      <div class="tl-summary" id="tl-summary"></div>
+      <div id="tl-warn"></div>
+      <div class="tl-wrap" id="tl-wrap"><div class="tl-inner" id="tl-inner"></div></div>
+      <div class="tl-legend" id="tl-legend"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modal-bg"><div class="modal" id="modal"></div></div>
+<div class="tip" id="tip"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ── FIREBASE CONFIG ──────────────────────────────────────────
+// Same project as the original coordinator; v2 data lives under v3rooms/ so the
+// original app (v2rooms/) keeps working untouched.
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAxz-cg8YaqQ-vl5uBdCD4dRs9Y2uqsjSg",
+  authDomain: "ks-rallycoordinator.firebaseapp.com",
+  databaseURL: "https://ks-rallycoordinator-default-rtdb.firebaseio.com",
+  projectId: "ks-rallycoordinator",
+  storageBucket: "ks-rallycoordinator.firebasestorage.app",
+  messagingSenderId: "303019223315",
+  appId: "1:303019223315:web:604ee15bbe173dd68bd2e6"
+};
+const ROOT = 'v3rooms/';
+const OLD_ROOT = 'v2rooms/';
+
+// ── CONSTANTS ────────────────────────────────────────────────
+const PRELAUNCH_SECS = 10;
+const DEFAULT_FILL_MS = 5 * 60 * 1000;
+const MAX_TEAMS = 4;
+const TEAM_PRESETS = [
+  { id: 'A', name: 'Team A', color: '#4f8ef7' },
+  { id: 'B', name: 'Team B', color: '#f59e0b' },
+  { id: 'C', name: 'Team C', color: '#a78bfa' },
+  { id: 'D', name: 'Team D', color: '#2dd4bf' },
+];
+const STAGES = {
+  wait:   { label: 'Wait to launch', short: 'WAITING',   color: '#4a5568' },
+  fill:   { label: 'Rally fill',     short: 'RALLYING',  color: '#f05252' },
+  march:  { label: 'March to castle',short: 'MARCHING',  color: '#31c48d' },
+  hold:   { label: 'Hold castle',    short: 'IN CASTLE', color: '#c8923a' },
+  return: { label: 'Return home',    short: 'RETURNING', color: '#4f8ef7' },
+  home:   { label: 'Home',           short: 'HOME',      color: '#2f855a' },
+};
+// Castle map geometry: same as the kvk-battle-dashboard Battle Map.
+// 14×14 grid; red border around rows/cols 1–12; castle 6×6 at rows/cols 4–9;
+// turrets on the castle corners (N top-left, E top-right, W bottom-left, S bottom-right).
+const ROWS = 14, COLS = 14;
+const CR1 = 4, CR2 = 9, CC1 = 4, CC2 = 9;
+const TURRETS = [
+  { r: CR1, c: CC1, label: 'N' }, { r: CR1, c: CC2, label: 'E' },
+  { r: CR2, c: CC1, label: 'W' }, { r: CR2, c: CC2, label: 'S' },
+];
+const isCastle = (r, c) => r >= CR1 && r <= CR2 && c >= CC1 && c <= CC2;
+const tileKey = (r, c) => r + ',' + c;
+
+// ── STATE ────────────────────────────────────────────────────
+let myId = null, myName = '', myRole = 'viewer', roomCode = '';
+let db = null, roomRef = null, roomListener = null, serverOffset = 0, offsetRef = null;
+let S = { players: {}, teams: {}, settings: {}, sequence: null, members: {} };
+let loaded = false;
+const ui = {
+  tab: 'castle', placing: null, pps: null, compress: true,
+  myPlayer: null, sideDirty: false, lastSig: '', beeped: {}, audio: null,
+};
+
+const now = () => Date.now() + serverOffset;
+
+// ── UTILS ────────────────────────────────────────────────────
+function uid() { return Math.random().toString(36).slice(2, 10); }
+function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+function parseMarch(str) {
+  const s = String(str || '').trim();
+  if (!s) return 0;
+  let m = s.match(/^(\d{1,2}):(\d{1,2})$/);
+  if (m) return (parseInt(m[1]) * 60 + parseInt(m[2])) * 1000;
+  m = s.match(/^(\d{1,4})$/);
+  if (m) return parseInt(m[1]) * 1000; // plain seconds
+  return 0;
+}
+function fmtMs(ms) { if (ms == null) return '—'; const neg = ms < 0; const s = Math.round(Math.abs(ms) / 1000); return (neg ? '-' : '') + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function fmtCd(ms) { if (ms <= 0) return '0:00'; const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function fmtT(ms) { return 'T+' + fmtMs(ms); }
+function initials(name) { const a = Array.from(String(name || '').replace(/\s+/g, '')); return (a.slice(0, 2).join('') || '??').toUpperCase(); }
+function showToast(msg, dur = 2600) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), dur); }
+function $(id) { return document.getElementById(id); }
+function isCoord() { return myRole === 'coordinator'; }
+
+// ── TEAMS / PLAYERS ──────────────────────────────────────────
+function teamList() {
+  return Object.entries(S.teams || {}).map(([id, t]) => ({ id, ...t, offsetSecs: id === 'A' ? 0 : (t.offsetSecs ?? 12) }))
+    .sort((a, b) => a.offsetSecs - b.offsetSecs || a.id.localeCompare(b.id));
+}
+function teamById(id) { const t = (S.teams || {})[id]; return t ? { id, ...t } : (S.teams?.A ? { id: 'A', ...S.teams.A } : { id: 'A', ...TEAM_PRESETS[0] }); }
+function teamColor(id) { if (id === '__counter') return '#f05252'; return teamById(id).color || '#4f8ef7'; }
+function playerTeamId(p) { return (S.teams || {})[p.team] ? p.team : 'A'; }
+function playerList() { return Object.entries(S.players || {}).map(([id, p]) => ({ id, ...p })); }
+function sortedPlayers() {
+  const order = Object.fromEntries(teamList().map((t, i) => [t.id, i]));
+  return playerList().sort((a, b) => (order[playerTeamId(a)] ?? 9) - (order[playerTeamId(b)] ?? 9) || (b.marchMs || 0) - (a.marchMs || 0) || String(a.name).localeCompare(String(b.name)) || a.id.localeCompare(b.id));
+}
+function fillMs() { return S.settings?.skipFill ? 0 : (S.settings?.rallyFillMs ?? DEFAULT_FILL_MS); }
+
+// ── PLAN / SEQUENCE ENGINE ───────────────────────────────────
+// Each team lands together. The reference (first) team lands at
+// baseLaunch + fill + its longest march; every other team lands offsetSecs later.
+// Each player launches at teamLand - fill - march. If any launch would fall before
+// the base launch (prelaunch end), everything shifts later by the same amount.
+function computePlan(t0) {
+  const F = fillMs();
+  const base = t0 + PRELAUNCH_SECS * 1000;
+  const ps = playerList().filter(p => p.marchMs > 0);
+  const groups = teamList().filter(t => ps.some(p => playerTeamId(p) === t.id));
+  if (!groups.length) return null;
+  const ref = groups[0];
+  const refMax = Math.max(...ps.filter(p => playerTeamId(p) === ref.id).map(p => p.marchMs));
+  const landRef = base + F + refMax;
+  const teamLands = {};
+  groups.forEach(t => { teamLands[t.id] = landRef + (t.offsetSecs - ref.offsetSecs) * 1000; });
+  let entries = ps.map(p => {
+    const tid = playerTeamId(p);
+    return { id: p.id, name: p.name || 'Leader', team: tid, group: tid, marchMs: p.marchMs, landAt: teamLands[tid], launchAt: teamLands[tid] - F - p.marchMs };
+  });
+  const shift = Math.max(0, base - Math.min(...entries.map(e => e.launchAt)));
+  if (shift) { entries.forEach(e => { e.launchAt += shift; e.landAt += shift; }); Object.keys(teamLands).forEach(k => teamLands[k] += shift); }
+  entries.sort((a, b) => a.launchAt - b.launchAt || b.marchMs - a.marchMs);
+  return { startedAt: t0, baseLaunchAt: base, fillMs: F, entries, teamOrder: groups.map(t => t.id), teamLands, isCounter: false };
+}
+
+// Counter rally: everyone not holding the castle launches as one group that lands together.
+// Current holders carry over and start returning when a counter leader succeeds.
+function computeCounterPlan(t0, prevSeq) {
+  const F = fillMs();
+  const base = t0 + PRELAUNCH_SECS * 1000;
+  const holders = (prevSeq?.entries || []).filter(e => { const st = stageAt(e, prevSeq, t0); return st.stage === 'hold' && st.end == null; });
+  const holdIds = new Set(holders.map(h => h.id));
+  const ps = playerList().filter(p => p.marchMs > 0 && !holdIds.has(p.id));
+  if (!ps.length) return null;
+  const maxMarch = Math.max(...ps.map(p => p.marchMs));
+  const land = base + F + maxMarch;
+  const entries = ps.map(p => ({ id: p.id, name: p.name || 'Leader', team: playerTeamId(p), group: '__counter', marchMs: p.marchMs, landAt: land, launchAt: land - F - p.marchMs }))
+    .sort((a, b) => a.launchAt - b.launchAt);
+  const carried = holders.map(h => ({ id: h.id, name: h.name, team: h.team, group: '__holders', marchMs: h.marchMs, holder: true }));
+  return { startedAt: t0, baseLaunchAt: base, fillMs: F, entries: [...carried, ...entries], teamOrder: ['__counter'], teamLands: { __counter: land }, isCounter: true };
+}
+
+// Segments for one entry: [{s, a, b}] with absolute ms; b == null means open-ended.
+function segmentsFor(e, seq) {
+  const segs = [];
+  if (e.holder) {
+    const rel = seq.releaseAt ?? null;
+    segs.push({ s: 'hold', a: seq.startedAt, b: rel });
+    if (rel != null) segs.push({ s: 'return', a: rel, b: rel + e.marchMs });
+    return segs;
+  }
+  const F = seq.fillMs;
+  segs.push({ s: 'wait', a: seq.startedAt, b: e.launchAt });
+  if (F > 0) segs.push({ s: 'fill', a: e.launchAt, b: e.launchAt + F });
+  segs.push({ s: 'march', a: e.launchAt + F, b: e.landAt });
+  const order = seq.teamOrder || [];
+  const i = order.indexOf(e.group);
+  const next = i >= 0 && i < order.length - 1 ? seq.teamLands[order[i + 1]] : null;
+  const autoHold = !seq.isCounter && order.length > 1 && i === order.length - 1;
+  const ev = seq.events?.[e.id];
+  const holds = autoHold || !!ev?.hold || (seq.planned && next != null);
+  if (holds) {
+    const end = (!autoHold && next != null) ? next : (ev?.releaseAt ?? null);
+    segs.push({ s: 'hold', a: e.landAt, b: end, planned: seq.planned && !autoHold });
+    if (end != null) segs.push({ s: 'return', a: end, b: end + e.marchMs });
+  } else {
+    segs.push({ s: 'return', a: e.landAt, b: e.landAt + e.marchMs });
+  }
+  return segs;
+}
+function stageAt(e, seq, t) {
+  const segs = segmentsFor(e, seq);
+  for (const g of segs) { if (t >= g.a && (g.b == null || t < g.b)) return { stage: g.s, start: g.a, end: g.b, seg: g }; }
+  if (t < segs[0].a) return { stage: 'wait', start: null, end: segs[0].a };
+  return { stage: 'home', start: segs[segs.length - 1].b, end: null };
+}
+function liveSeq() { return S.sequence && S.sequence.entries ? S.sequence : null; }
+function seqDone(seq, t) {
+  return seq.entries.every(e => { const st = stageAt(e, seq, t); return st.stage === 'home' || (st.stage === 'hold' && st.end == null); });
+}
+function openHolders(seq, t) { return seq.entries.filter(e => { const st = stageAt(e, seq, t); return st.stage === 'hold' && st.end == null; }); }
+function groupName(g) { if (g === '__counter') return 'Counter rally'; if (g === '__holders') return 'Holding castle'; return teamById(g).name || g; }
+function groupColor(g) { if (g === '__holders') return '#c8923a'; return teamColor(g); }
+
+// What to draw: the live sequence, or a plan computed from the current inputs.
+function viewModel() {
+  const seq = liveSeq();
+  if (seq) return { live: true, seq };
+  const plan = computePlan(0);
+  if (!plan) return { live: false, seq: null };
+  plan.planned = true;
+  return { live: false, seq: plan };
+}
+
+function conflicts() {
+  const out = [];
+  const ps = playerList();
+  ps.forEach(p => {
+    if (!(p.marchMs > 0)) out.push(`${p.name || 'Unnamed player'} has no march time, so they're left out of the plan.`);
+    else if (p.marchMs > 10 * 60 * 1000) out.push(`${p.name} has a march time over 10:00. Double-check it.`);
+  });
+  const used = teamList().filter(t => ps.some(p => p.marchMs > 0 && playerTeamId(p) === t.id));
+  for (let i = 1; i < used.length; i++) {
+    const gap = used[i].offsetSecs - used[i - 1].offsetSecs;
+    if (gap < 3) out.push(`${used[i - 1].name} and ${used[i].name} land ${gap === 0 ? 'at the same moment' : 'only ' + gap + 's apart'}. Leave at least 3s between teams.`);
+  }
+  return out;
+}
+
+// ── FIREBASE ─────────────────────────────────────────────────
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Failed to load ' + src)); document.head.appendChild(s); }); }
+async function initFirebase() {
+  if (db) return;
+  if (!window.firebase) {
+    await loadScript('https://cdn.jsdelivr.net/npm/firebase@9.23.0/firebase-app-compat.min.js');
+    await loadScript('https://cdn.jsdelivr.net/npm/firebase@9.23.0/firebase-database-compat.min.js');
+  }
+  const app = firebase.apps && firebase.apps.length ? firebase.apps[0] : firebase.initializeApp(FIREBASE_CONFIG);
+  db = app.database();
+  offsetRef = db.ref('.info/serverTimeOffset');
+  offsetRef.on('value', snap => { serverOffset = Number(snap.val()) || 0; });
+}
+const rp = p => ROOT + roomCode.toUpperCase() + (p ? '/' + p : '');
+function dbSet(path, val) { if (db) return db.ref(rp(path)).set(val === undefined ? null : val); }
+function dbUpdate(path, val) { if (db) return db.ref(rp(path)).update(val); }
+
+function startListener() {
+  roomRef = db.ref(rp());
+  roomListener = roomRef.on('value', snap => {
+    const v = snap.val() || {};
+    S = { players: v.players || {}, teams: v.teams || {}, settings: v.settings || {}, sequence: v.sequence || null, members: v.members || {} };
+    if (S.sequence && !Array.isArray(S.sequence.entries)) S.sequence.entries = Object.values(S.sequence.entries || {});
+    if (!loaded) {
+      loaded = true;
+      if (isCoord() && !v.teams) {
+        dbSet('teams', { A: { name: 'Team A', color: TEAM_PRESETS[0].color, offsetSecs: 0 }, B: { name: 'Team B', color: TEAM_PRESETS[1].color, offsetSecs: 12 } });
+        if (!v.settings) dbSet('settings', { rallyFillMs: DEFAULT_FILL_MS, skipFill: false });
+      }
+    }
+    renderAll();
+  });
+}
+function stopListener() { if (roomRef && roomListener) roomRef.off('value', roomListener); roomRef = null; roomListener = null; }
+
+// ── JOIN / LEAVE ─────────────────────────────────────────────
+function selectRole(role) {
+  myRole = role;
+  $('role-coord').classList.toggle('selected-coord', role === 'coordinator');
+  $('role-viewer').classList.toggle('selected-viewer', role === 'viewer');
+}
+function generateCode() {
+  const w = ['VIPER', 'EAGLE', 'STORM', 'BLADE', 'FROST', 'TITAN', 'RAVEN', 'WOLF'];
+  $('room-input').value = w[Math.floor(Math.random() * w.length)] + Math.floor(10 + Math.random() * 90);
+}
+async function joinRoom() {
+  const code = $('room-input').value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  const name = $('name-input').value.trim() || (myRole === 'coordinator' ? 'Coordinator' : 'Leader');
+  if (!code) { showToast('Enter a room code'); return; }
+  roomCode = code; myName = name; myId = uid(); loaded = false;
+  try { localStorage.setItem('rc3:name', name); } catch (e) {}
+  try { ui.audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+  ui.myPlayer = (() => { try { return localStorage.getItem('rc3:me:' + roomCode); } catch (e) { return null; } })();
+  $('lobby-screen').style.display = 'none';
+  $('session-screen').style.display = 'block';
+  $('room-display').textContent = roomCode;
+  $('share-url-display').textContent = location.href.split('?')[0].split('#')[0] + '?room=' + encodeURIComponent(roomCode);
+  $('my-name-display').textContent = myName;
+  $('my-role-badge').innerHTML = '<span class="role-badge ' + myRole + '">' + (isCoord() ? '⌖ Coordinator' : '▶ Rally Leader') + '</span>';
+  $('iam-wrap').style.display = isCoord() ? 'none' : 'inline-flex';
+  history.replaceState(null, '', '?room=' + encodeURIComponent(roomCode));
+  renderAll();
+  try {
+    await initFirebase();
+    db.ref(rp('members/' + myId)).set({ name: myName, role: myRole, joinedAt: Date.now() });
+    try { db.ref(rp('members/' + myId)).onDisconnect().remove(); } catch (e) {}
+    startListener();
+    $('conn-status').textContent = 'Connected';
+  } catch (err) {
+    $('conn-status').textContent = 'Offline';
+    showToast('Connection failed: ' + err.message, 5000);
+  }
+  window.addEventListener('beforeunload', leaveRoom);
+}
+function leaveRoom() {
+  if (!roomCode) return;
+  if (db && myId) db.ref(rp('members/' + myId)).remove();
+  stopListener();
+  S = { players: {}, teams: {}, settings: {}, sequence: null, members: {} };
+  roomCode = ''; myId = null; loaded = false; ui.placing = null;
+  $('lobby-screen').style.display = '';
+  $('session-screen').style.display = 'none';
+  window.removeEventListener('beforeunload', leaveRoom);
+  history.replaceState(null, '', location.pathname);
+}
+
+// ── COORDINATOR ACTIONS ──────────────────────────────────────
+function addPlayer(data = {}) {
+  const id = uid();
+  const p = { name: data.name || '', marchMs: data.marchMs || 0, team: data.team || 'A', tile: data.tile || null };
+  S.players[id] = p; // optimistic
+  dbSet('players/' + id, p);
+  return id;
+}
+function updatePlayer(id, patch) {
+  if (!S.players[id]) return;
+  Object.assign(S.players[id], patch);
+  dbUpdate('players/' + id, Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v === undefined ? null : v])));
+}
+function deletePlayer(id) { delete S.players[id]; dbSet('players/' + id, null); if (ui.placing === id) ui.placing = null; renderAll(); }
+function occupantOf(key) { return playerList().find(p => p.tile === key) || null; }
+function placePlayer(pid, key) {
+  const p = S.players[pid]; if (!p) return;
+  const other = occupantOf(key);
+  if (other && other.id !== pid) updatePlayer(other.id, { tile: p.tile || null });
+  updatePlayer(pid, { tile: key });
+  ui.placing = null;
+  renderAll();
+}
+function setTeamField(tid, patch) {
+  if (!S.teams[tid]) return;
+  Object.assign(S.teams[tid], patch);
+  dbUpdate('teams/' + tid, patch);
+}
+function adjustOffset(tid, d) {
+  const t = S.teams[tid]; if (!t || tid === 'A') return;
+  setTeamField(tid, { offsetSecs: Math.max(0, Math.min(60, (t.offsetSecs ?? 12) + d)) });
+  renderAll();
+}
+function addTeam() {
+  const free = TEAM_PRESETS.find(t => !S.teams[t.id]);
+  if (!free) { showToast('Up to ' + MAX_TEAMS + ' teams'); return; }
+  const maxOff = Math.max(0, ...teamList().map(t => t.offsetSecs));
+  const t = { name: free.name, color: free.color, offsetSecs: Math.min(60, maxOff + 12) };
+  S.teams[free.id] = t; dbSet('teams/' + free.id, t); renderAll();
+}
+function removeTeam(tid) {
+  if (tid === 'A') return;
+  playerList().filter(p => p.team === tid).forEach(p => updatePlayer(p.id, { team: 'A' }));
+  delete S.teams[tid]; dbSet('teams/' + tid, null); renderAll();
+}
+function setFill(v) {
+  if (v === 'skip') { S.settings.skipFill = true; dbUpdate('settings', { skipFill: true }); }
+  else { S.settings.skipFill = false; S.settings.rallyFillMs = Number(v); dbUpdate('settings', { skipFill: false, rallyFillMs: Number(v) }); }
+  renderAll();
+}
+async function importOldRoom() {
+  if (!db) return;
+  try {
+    const snap = await db.ref(OLD_ROOT + roomCode + '/leaders').once('value');
+    const leaders = snap.val();
+    const arr = Array.isArray(leaders) ? leaders : Object.values(leaders || {});
+    if (!arr.length) { showToast('No leaders found in the old room ' + roomCode); return; }
+    const existing = new Set(playerList().map(p => String(p.name).toLowerCase()));
+    let n = 0;
+    arr.forEach(l => {
+      if (!l || existing.has(String(l.name).toLowerCase())) return;
+      const team = l.team === 'B' ? 'B' : 'A';
+      if (team === 'B' && !S.teams.B) addTeam();
+      addPlayer({ name: l.name, marchMs: l.marchMs || 0, team });
+      n++;
+    });
+    showToast(n ? `Imported ${n} leader${n > 1 ? 's' : ''} from the old room` : 'Everyone from the old room is already here');
+    renderAll();
+  } catch (e) { showToast('Import failed: ' + e.message, 4000); }
+}
+function fireGo() {
+  const plan = computePlan(now());
+  if (!plan) { showToast('Add at least one player with a march time'); return; }
+  plan.events = {};
+  S.sequence = plan; dbSet('sequence', plan); ui.beeped = {};
+  renderAll();
+}
+function fireCounter() {
+  const prev = liveSeq();
+  const plan = computeCounterPlan(now(), prev);
+  if (!plan) { showToast('Nobody is free for a counter rally'); return; }
+  plan.events = {};
+  S.sequence = plan; dbSet('sequence', plan); ui.beeped = {};
+  renderAll();
+}
+function abortSequence() { S.sequence = null; dbSet('sequence', null); renderAll(); }
+function markSuccess(id) {
+  const seq = liveSeq(); if (!seq) return;
+  const t = now();
+  const ev = { hold: true, at: t };
+  seq.events = seq.events || {}; seq.events[id] = ev;
+  dbSet('sequence/events/' + id, ev);
+  if (seq.isCounter && seq.releaseAt == null && seq.entries.some(e => e.holder)) { seq.releaseAt = t; dbSet('sequence/releaseAt', t); }
+  const e = seq.entries.find(x => x.id === id);
+  showToast('🏰 ' + (e?.name || 'Leader') + ' is holding the castle', 3500);
+  renderAll();
+}
+function canMarkSuccess(e, seq, t) {
+  if (!isCoord() || e.holder) return false;
+  const st = stageAt(e, seq, t);
+  if (st.stage !== 'return' || st.seg?.a !== e.landAt) return false;
+  if (seq.events?.[e.id]?.hold) return false;
+  return !seq.entries.some(x => x.group === e.group && seq.events?.[x.id]?.hold);
+}
+
+// ── RENDER: ALL ──────────────────────────────────────────────
+function renderAll() {
+  if (!roomCode) return;
+  renderIam(); renderControl(); renderMeCard(); renderMap();
+  const side = $('side');
+  if (side.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) ui.sideDirty = true;
+  else renderSide();
+  placeTimeline(); renderTimeline(); renderList();
+  $('viewer-count').textContent = Object.keys(S.members || {}).length + ' connected';
+  ui.lastSig = stageSig();
+  frame(true);
+}
+function stageSig() {
+  const vm = viewModel(); if (!vm.live) return 'plan';
+  const t = now();
+  return vm.seq.startedAt + '|' + vm.seq.entries.map(e => stageAt(e, vm.seq, t).stage).join(',') + '|' + seqDone(vm.seq, t);
+}
+
+// ── RENDER: CONTROL STRIP ────────────────────────────────────
+function renderControl() {
+  const el = $('control');
+  const seq = liveSeq(); const t = now();
+  let h = '';
+  if (seq) {
+    const done = seqDone(seq, t);
+    const pending = seq.entries.filter(e => !e.holder && e.launchAt > t);
+    h += `<div class="next-bar" id="next-bar">${pending.length ? '<div class="big" id="next-cd">—</div><div class="who" id="next-who"></div>' : `<div class="who">${done ? (openHolders(seq, t).length ? '🏰 <b>Holding the castle.</b> Sequence complete.' : '✓ <b>Sequence complete.</b> Everyone is home.') : `<b>${seq.isCounter ? 'Counter rally' : 'Sequence'} live.</b> All rallies launched.`}</div>`}</div>`;
+    if (isCoord()) {
+      h += '<div class="ctl-row">';
+      if (done && openHolders(seq, t).length) h += '<button class="btn danger" onclick="fireCounter()">⚡ GO: Counter rally</button>';
+      if (done) h += '<button class="btn primary" onclick="abortSequence()">New sequence</button>';
+      else h += '<button class="btn danger sm" onclick="abortSequence()">✕ Abort &amp; Reset</button>';
+      h += '</div>';
+    }
+  } else if (isCoord()) {
+    const plan = computePlan(0);
+    h += `<button class="go-btn" onclick="fireGo()" ${plan ? '' : 'disabled'}>▶  GO: Launch sequence</button>`;
+    const fill = S.settings?.skipFill ? 'skip' : String(S.settings?.rallyFillMs ?? DEFAULT_FILL_MS);
+    h += `<div class="ctl-row"><span style="font-size:12px;color:var(--text-dim);">Rally timer</span>
+      <select class="team-sel" style="max-width:none;" onchange="setFill(this.value)">
+        ${[['60000', '1:00'], ['300000', '5:00'], ['600000', '10:00'], ['skip', 'Skip (testing)']].map(([v, l]) => `<option value="${v}" ${v === fill ? 'selected' : ''}>${l}</option>`).join('')}
+      </select>
+      <span style="font-size:12px;color:var(--text-muted);">10s countdown on every screen after GO.</span></div>`;
+  } else {
+    h += '<div class="next-bar"><div class="who">Waiting for the coordinator to press <b>GO</b>…</div></div>';
+  }
+  el.innerHTML = h;
+}
+
+// ── RENDER: "I AM" + ME CARD ─────────────────────────────────
+function renderIam() {
+  if (isCoord()) return;
+  const sel = $('iam-select');
+  const ps = sortedPlayers();
+  sel.innerHTML = '<option value="">pick your name…</option>' + ps.map(p => `<option value="${esc(p.id)}" ${p.id === ui.myPlayer ? 'selected' : ''}>${esc(p.name || 'Unnamed')}</option>`).join('');
+}
+function setMe(id) { ui.myPlayer = id || null; try { localStorage.setItem('rc3:me:' + roomCode, id || ''); } catch (e) {} renderAll(); }
+function renderMeCard() {
+  const wrap = $('me-card-wrap');
+  if (isCoord() || !ui.myPlayer || !S.players[ui.myPlayer]) { wrap.innerHTML = ''; return; }
+  const p = S.players[ui.myPlayer];
+  const tc = teamColor(playerTeamId(p));
+  const planTxt = { stage: 'PLAN', cd: '—', sub: p.marchMs ? '' : 'Ask the coordinator to set your march time.' };
+  if (!liveSeq() && p.marchMs) {
+    const plan = computePlan(0); const e = plan?.entries.find(x => x.id === ui.myPlayer);
+    if (e) { planTxt.stage = 'YOU LAUNCH AT'; planTxt.cd = fmtT(e.launchAt - plan.startedAt); planTxt.sub = `after GO · lands ${fmtT(e.landAt - plan.startedAt)}`; }
+  }
+  wrap.innerHTML = `<div class="card me-card" id="me-card" style="border-color:${tc}">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+      <div class="avatar" style="background:${tc}">${esc(initials(p.name))}</div>
+      <div style="flex:1;min-width:0;"><div style="font-weight:700;">${esc(p.name)}</div><div class="me-sub">${esc(teamById(playerTeamId(p)).name)} · march ${fmtMs(p.marchMs)} · ${p.tile ? 'tile ' + esc(p.tile) : 'not placed'}</div></div>
+    </div>
+    <div class="me-stage" id="me-stage">${planTxt.stage}</div>
+    <div class="me-cd" id="me-cd">${planTxt.cd}</div>
+    <div class="me-sub" id="me-next">${planTxt.sub}</div>
+  </div>`;
+}
+
+// ── RENDER: MAP ──────────────────────────────────────────────
+function mapGeom() {
+  const isMobile = window.innerWidth < 1000;
+  const GAP = window.innerWidth < 600 ? 2 : 3;
+  let TILE = 42;
+  if (isMobile) {
+    const avail = Math.min(window.innerWidth, 1240) - (window.innerWidth < 600 ? 20 + 26 : 40 + 42);
+    TILE = Math.max(18, Math.min(46, Math.floor((avail - (COLS - 1) * GAP) / COLS)));
+  }
+  return { TILE, GAP, W: COLS * TILE + (COLS - 1) * GAP };
+}
+function renderMap() {
+  const { TILE, GAP, W } = mapGeom();
+  const map = $('map');
+  map.style.width = W + 'px'; map.style.height = W + 'px';
+  const pos = i => i * (TILE + GAP);
+  const vm = viewModel(); const live = vm.live; const seq = vm.seq; const t = now();
+  const editable = isCoord();
+  const byTile = {}; playerList().forEach(p => { if (p.tile) byTile[p.tile] = p; });
+  const entryById = seq ? Object.fromEntries(seq.entries.map(e => [e.id, e])) : {};
+  let h = '';
+  h += `<div class="map-border" style="left:${pos(1) - 3}px;top:${pos(1) - 3}px;width:${pos(12) + TILE - pos(1) + 6}px;height:${pos(12) + TILE - pos(1) + 6}px;"></div>`;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (isCastle(r, c)) continue;
+    const k = tileKey(r, c); const p = byTile[k];
+    const st = `left:${pos(c)}px;top:${pos(r)}px;width:${TILE}px;height:${TILE}px;`;
+    const fs = Math.max(9, Math.round(TILE * 0.3));
+    if (!p) {
+      h += `<div class="tile empty ${editable ? '' : 'ro'} ${ui.placing ? 'placing-target' : ''}" data-k="${k}" style="${st}"></div>`;
+      continue;
+    }
+    const tc = teamColor(playerTeamId(p));
+    const e = entryById[p.id];
+    let sub = '', ring = '';
+    if (live && e) {
+      const s = stageAt(e, seq, t);
+      ring = `data-ring="${esc(p.id)}"`;
+      sub = `<div class="sub" data-tcd="${esc(p.id)}" style="font-size:${Math.max(8, Math.round(TILE * 0.22))}px">${TILE >= 26 ? '' : ''}</div>`;
+    } else if (TILE >= 26) {
+      sub = p.marchMs > 0 ? `<div class="sub" style="font-size:${Math.max(8, Math.round(TILE * 0.22))}px">${fmtMs(p.marchMs)}</div>` : `<div class="sub none" style="font-size:${Math.max(8, Math.round(TILE * 0.22))}px">no time</div>`;
+    }
+    const cls = ['tile', editable ? '' : 'ro', ui.placing === p.id ? 'sel' : '', (!isCoord() && ui.myPlayer === p.id) ? 'mine' : ''].join(' ');
+    const bg = live && e ? `background:${tc};padding:3px;` : `background:linear-gradient(135deg,${tc}cc,${tc});border:1.5px solid ${tc};`;
+    h += `<div class="${cls}" data-k="${k}" data-p="${esc(p.id)}" ${editable ? 'draggable="true"' : ''} ${ring} style="${st}${bg}">`;
+    if (live && e) h += `<div style="width:100%;height:100%;border-radius:3px;background:${tc};display:flex;flex-direction:column;align-items:center;justify-content:center;">`;
+    h += `<div class="ini" style="font-size:${fs}px">${esc(initials(p.name))}</div>${TILE >= 26 ? sub : (live && e ? '' : '')}`;
+    if (live && e) h += '</div>';
+    h += '</div>';
+  }
+  // Castle
+  const cw = pos(CC2) + TILE - pos(CC1);
+  const holders = live ? openOrCurrentHolders(seq, t) : [];
+  h += `<div class="castle-box" style="left:${pos(CC1)}px;top:${pos(CR1)}px;width:${cw}px;height:${cw}px;">
+    <div class="t" style="font-size:${Math.max(10, Math.round(TILE * 0.36))}px">CASTLE</div>
+    <div class="h" id="castle-holders">${holders.length ? '🏰 ' + holders.map(h2 => `<span style="color:${teamColor(h2.team)}">${esc(h2.name)}</span>`).join(', ') : (live ? 'Not held' : '')}</div>
+  </div>`;
+  TURRETS.forEach(tu => {
+    h += `<div class="turret" style="left:${pos(tu.c)}px;top:${pos(tu.r)}px;width:${TILE}px;height:${TILE}px;font-size:${Math.max(9, Math.round(TILE * 0.36))}px">${tu.label}</div>`;
+  });
+  map.innerHTML = h;
+  hideTip();
+  // sub-heading + hints
+  const placed = playerList().filter(p => p.tile).length;
+  $('map-sub').textContent = `${placed} of ${playerList().length} placed`;
+  $('map-hint').textContent = editable
+    ? (window.matchMedia('(pointer:coarse)').matches ? 'Tap a player in the list, then tap a tile to place them. Tap a placed player to edit.' : 'Drag players onto tiles, or click a tile to place or edit someone. Drag a placed player to move or swap.')
+    : 'Read only. Your tile has a white outline once you pick your name.';
+  $('placing-banner').innerHTML = ui.placing && S.players[ui.placing]
+    ? `<div class="placing-banner">📍 Tap a tile to place <b>${esc(S.players[ui.placing].name || 'player')}</b><span class="spacer"></span><button class="btn xs" onclick="ui.placing=null;renderAll()">Cancel</button></div>` : '';
+}
+function openOrCurrentHolders(seq, t) { return seq.entries.filter(e => stageAt(e, seq, t).stage === 'hold'); }
+
+// Map interactions (delegated)
+function bindMap() {
+  const map = $('map');
+  map.addEventListener('click', ev => {
+    const tile = ev.target.closest('.tile'); if (!tile) return;
+    const k = tile.dataset.k, pid = tile.dataset.p;
+    if (!isCoord()) { if (pid) showTileTip(tile, pid); return; }
+    if (ui.placing) { placePlayer(ui.placing, k); return; }
+    openTileModal(k, pid || null);
+  });
+  map.addEventListener('mouseover', ev => { const tile = ev.target.closest('.tile[data-p]'); if (tile && !('ontouchstart' in window)) showTileTip(tile, tile.dataset.p); });
+  map.addEventListener('mouseout', ev => { if (ev.target.closest('.tile[data-p]')) hideTip(); });
+  map.addEventListener('dragstart', ev => { const tile = ev.target.closest('.tile[data-p]'); if (!tile || !isCoord()) return; ev.dataTransfer.setData('text/plain', tile.dataset.p); ev.dataTransfer.effectAllowed = 'move'; hideTip(); });
+  map.addEventListener('dragover', ev => { const tile = ev.target.closest('.tile'); if (!tile || !isCoord()) return; ev.preventDefault(); map.querySelectorAll('.drop').forEach(x => x !== tile && x.classList.remove('drop')); tile.classList.add('drop'); });
+  map.addEventListener('dragleave', ev => { const tile = ev.target.closest('.tile'); if (tile) tile.classList.remove('drop'); });
+  map.addEventListener('drop', ev => { const tile = ev.target.closest('.tile'); if (!tile || !isCoord()) return; ev.preventDefault(); const pid = ev.dataTransfer.getData('text/plain'); if (pid && S.players[pid]) placePlayer(pid, tile.dataset.k); });
+}
+function showTileTip(tile, pid) {
+  const p = S.players[pid]; if (!p) return;
+  const vm = viewModel(); const e = vm.seq?.entries.find(x => x.id === pid);
+  let h = `<b>${esc(p.name)}</b><div class="r">${esc(teamById(playerTeamId(p)).name)} · march ${p.marchMs ? fmtMs(p.marchMs) : 'not set'}</div>`;
+  if (e) {
+    if (vm.live) { const s = stageAt(e, vm.seq, now()); h += `<div class="r">${STAGES[s.stage].label}${s.end != null ? ' · ' + fmtCd(s.end - now()) + ' left' : ''}</div>`; }
+    else h += `<div class="r">Launch ${fmtT(e.launchAt - vm.seq.startedAt)} · lands ${fmtT(e.landAt - vm.seq.startedAt)}</div>`;
+  }
+  const r = tile.getBoundingClientRect();
+  showTip(h, r.left + r.width / 2, r.top);
+}
+
+// ── MODAL ────────────────────────────────────────────────────
+function openModal(html) { $('modal').innerHTML = html; $('modal-bg').classList.add('show'); const f = $('modal').querySelector('input,select'); if (f && !('ontouchstart' in window)) f.focus(); }
+function closeModal() { $('modal-bg').classList.remove('show'); $('modal').innerHTML = ''; }
+function teamOptions(sel) { return teamList().map(t => `<option value="${esc(t.id)}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join(''); }
+function openTileModal(k, pid) {
+  const [r, c] = k.split(',').map(Number);
+  if (pid) {
+    const p = S.players[pid];
+    openModal(`<h3>Edit ${esc(p.name || 'player')} <span style="font-size:11px;color:var(--text-muted);font-weight:400;">tile ${r},${c}</span></h3>
+      <div class="field"><label>Name</label><input class="input" id="m-name" maxlength="20" value="${esc(p.name)}"></div>
+      <div class="field"><label>March time (m:ss)</label><input class="input" id="m-march" inputmode="numeric" placeholder="0:35" value="${p.marchMs ? fmtMs(p.marchMs) : ''}"></div>
+      <div class="field"><label>Team</label><select class="input" id="m-team">${teamOptions(playerTeamId(p))}</select></div>
+      <div class="modal-actions">
+        <button class="btn primary" onclick="saveTileModal('${k}','${pid}')">Save</button>
+        <button class="btn" onclick="closeModal();ui.placing='${pid}';renderAll()">Move</button>
+        <button class="btn" onclick="updatePlayer('${pid}',{tile:null});closeModal();renderAll()">Remove from map</button>
+        <button class="btn danger" onclick="confirmDelete('${pid}')">Delete</button>
+        <span class="spacer"></span><button class="btn ghost" onclick="closeModal()">Cancel</button>
+      </div>`);
+    return;
+  }
+  const unplaced = sortedPlayers().filter(p => !p.tile);
+  const placed = sortedPlayers().filter(p => p.tile);
+  openModal(`<h3>Place a player <span style="font-size:11px;color:var(--text-muted);font-weight:400;">tile ${r},${c}</span></h3>
+    ${playerList().length ? `<div class="field"><label>Existing player</label><select class="input" id="m-existing">
+      <option value="">Choose…</option>
+      ${unplaced.length ? `<optgroup label="Not placed">${unplaced.map(p => `<option value="${esc(p.id)}">${esc(p.name || 'Unnamed')} · ${p.marchMs ? fmtMs(p.marchMs) : 'no time'}</option>`).join('')}</optgroup>` : ''}
+      ${placed.length ? `<optgroup label="Already on the map (moves them)">${placed.map(p => `<option value="${esc(p.id)}">${esc(p.name || 'Unnamed')} · ${esc(p.tile)}</option>`).join('')}</optgroup>` : ''}
+    </select></div>
+    <div class="section-label" style="text-align:center;">or add someone new</div>` : ''}
+    <div class="field"><label>Name</label><input class="input" id="m-name" maxlength="20" placeholder="Player name"></div>
+    <div style="display:flex;gap:8px;">
+      <div class="field" style="flex:1;"><label>March time (m:ss)</label><input class="input" id="m-march" inputmode="numeric" placeholder="0:35"></div>
+      <div class="field" style="flex:1;"><label>Team</label><select class="input" id="m-team">${teamOptions('A')}</select></div>
+    </div>
+    <div class="modal-actions"><button class="btn primary" onclick="saveNewTile('${k}')">Place</button><span class="spacer"></span><button class="btn ghost" onclick="closeModal()">Cancel</button></div>`);
+}
+function readMarchField(id) {
+  const v = $(id).value.trim();
+  if (!v) return { ms: 0, ok: true };
+  const ms = parseMarch(v);
+  if (!ms) { showToast('March time must look like 0:35 or 1:05'); return { ok: false }; }
+  if (ms > 10 * 60 * 1000) showToast('That march is over 10:00. Saved, but double-check it.', 3500);
+  return { ms, ok: true };
+}
+function saveTileModal(k, pid) {
+  const m = readMarchField('m-march'); if (!m.ok) return;
+  updatePlayer(pid, { name: $('m-name').value.trim(), marchMs: m.ms, team: $('m-team').value });
+  closeModal(); renderAll();
+}
+function saveNewTile(k) {
+  const ex = $('m-existing') ? $('m-existing').value : '';
+  if (ex) { placePlayer(ex, k); closeModal(); return; }
+  const name = $('m-name').value.trim();
+  if (!name) { showToast('Pick a player or type a name'); return; }
+  const m = readMarchField('m-march'); if (!m.ok) return;
+  const other = occupantOf(k); if (other) updatePlayer(other.id, { tile: null });
+  addPlayer({ name, marchMs: m.ms, team: $('m-team').value, tile: k });
+  closeModal(); renderAll();
+}
+function confirmDelete(pid) {
+  const p = S.players[pid]; if (!p) return;
+  openModal(`<h3>Delete ${esc(p.name || 'this player')}?</h3><div style="font-size:13px;color:var(--text-dim);">They're removed from the map, the teams and the timeline.</div>
+    <div class="modal-actions"><button class="btn danger" onclick="deletePlayer('${pid}');closeModal()">Delete</button><span class="spacer"></span><button class="btn ghost" onclick="closeModal()">Cancel</button></div>`);
+}
+
+// ── RENDER: SIDE PANEL (teams + players) ─────────────────────
+function renderSide() {
+  ui.sideDirty = false;
+  const side = $('side');
+  const live = !!liveSeq();
+  const coord = isCoord();
+  const teams = teamList();
+  let h = '<div class="card"><div class="card-title">👥 Teams <span class="card-title-sub">landing order</span>';
+  if (coord && teams.length < MAX_TEAMS) h += `<span class="spacer"></span><button class="btn xs" onclick="addTeam()" ${live ? 'disabled' : ''}>+ Add team</button>`;
+  h += '</div>';
+  teams.forEach((t, i) => {
+    const count = playerList().filter(p => playerTeamId(p) === t.id).length;
+    h += `<div class="team-row"><div class="team-dot" style="background:${t.color}"></div>`;
+    h += coord ? `<input class="team-name" value="${esc(t.name)}" maxlength="14" onchange="setTeamField('${t.id}',{name:this.value.trim()||'${t.id}'});renderAll()">` : `<div class="team-name">${esc(t.name)}</div>`;
+    h += `<span style="font-size:11px;color:var(--text-muted);">${count}</span>`;
+    if (t.id === 'A') h += '<div class="offset-ctl"><span>lands first</span></div>';
+    else h += `<div class="offset-ctl">${coord && !live ? `<button onclick="adjustOffset('${t.id}',-1)">−</button>` : ''}<span class="v">+${t.offsetSecs}s</span>${coord && !live ? `<button onclick="adjustOffset('${t.id}',1)">+</button>` : ''}<span>after A</span></div>`;
+    if (coord && t.id !== 'A' && !live) h += `<button class="remove-btn" title="Remove team (players move to Team A)" onclick="removeTeam('${t.id}')">×</button>`;
+    h += '</div>';
+  });
+  h += '</div>';
+
+  h += `<div class="card"><div class="card-title">🚀 Players <span class="card-title-sub">${playerList().length}</span>`;
+  if (coord) h += `<span class="spacer"></span><button class="btn xs" onclick="importOldRoom()" title="Copy leaders from this room code in the original coordinator">Import old room</button><button class="btn xs" onclick="addPlayerRow()">+ Add</button>`;
+  h += '</div>';
+  const ps = sortedPlayers();
+  if (!ps.length) h += `<div class="empty-note">${coord ? 'No players yet. Click a tile on the map or “+ Add”.' : 'Waiting for the coordinator to add players…'}</div>`;
+  const unplaced = ps.filter(p => !p.tile), placed = ps.filter(p => p.tile);
+  const row = p => {
+    const tid = playerTeamId(p); const tc = teamColor(tid);
+    if (!coord) return `<div class="p-row"><div class="avatar" style="background:${tc}">${esc(initials(p.name))}</div><div style="flex:1;min-width:0;font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.name)}</div><span class="l-march">${p.marchMs ? fmtMs(p.marchMs) : '—'}</span><span class="pill" style="color:${tc};border-color:${tc}66;background:${tc}22">${esc(teamById(tid).name)}</span></div>`;
+    return `<div class="p-row ${ui.placing === p.id ? 'sel' : ''}" draggable="true" data-pid="${esc(p.id)}">
+      <div class="avatar" style="background:${tc}" title="Tap, then tap a tile to place">${esc(initials(p.name))}</div>
+      <input class="p-name" maxlength="20" placeholder="Name" value="${esc(p.name)}" onchange="updatePlayer('${p.id}',{name:this.value.trim()});renderAll()">
+      <input class="march-in ${p.marchMs ? '' : 'bad'}" inputmode="numeric" placeholder="m:ss" maxlength="5" value="${p.marchMs ? fmtMs(p.marchMs) : ''}" ${live ? 'disabled' : ''} onchange="onMarchChange('${p.id}',this)">
+      <select class="team-sel" style="color:${tc};border-color:${tc}88;background:${tc}1f" ${live ? 'disabled' : ''} onchange="updatePlayer('${p.id}',{team:this.value});renderAll()">${teamOptions(tid)}</select>
+      <span class="tile-tag ${p.tile ? '' : 'unplaced'}" onclick="ui.placing=(ui.placing==='${p.id}'?null:'${p.id}');renderAll()" title="${p.tile ? 'Click to move' : 'Click, then click a tile'}">${p.tile ? '📍' + esc(p.tile) : 'place'}</span>
+      <button class="remove-btn" title="Delete" onclick="confirmDelete('${p.id}')">×</button>
+    </div>`;
+  };
+  if (unplaced.length && coord) h += `<div class="section-label">Not on the map (${unplaced.length})</div>` + unplaced.map(row).join('');
+  if (placed.length && coord && unplaced.length) h += '<div class="section-label">On the map</div>';
+  h += (coord ? placed : ps).map(row).join('');
+  h += '</div>';
+  side.innerHTML = h;
+}
+function addPlayerRow() { const id = addPlayer({ team: 'A' }); renderAll(); setTimeout(() => { const el = document.querySelector(`.p-row[data-pid="${id}"] .p-name`); if (el) el.focus(); }, 30); }
+function onMarchChange(pid, input) {
+  const v = input.value.trim();
+  const ms = v ? parseMarch(v) : 0;
+  if (v && !ms) { input.classList.add('bad'); showToast('March time must look like 0:35 or 1:05'); return; }
+  if (ms > 10 * 60 * 1000) showToast('That march is over 10:00. Double-check it.', 3500);
+  updatePlayer(pid, { marchMs: ms }); renderAll();
+}
+function bindSide() {
+  const side = $('side');
+  side.addEventListener('focusout', () => { setTimeout(() => { if (ui.sideDirty && !(side.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName))) renderSide(); }, 0); });
+  side.addEventListener('dragstart', ev => { const r = ev.target.closest('.p-row[data-pid]'); if (!r) return; if (/INPUT|SELECT/.test(ev.target.tagName)) { ev.preventDefault(); return; } ev.dataTransfer.setData('text/plain', r.dataset.pid); ev.dataTransfer.effectAllowed = 'move'; });
+  side.addEventListener('click', ev => { const av = ev.target.closest('.p-row[data-pid] .avatar'); if (!av) return; const pid = av.closest('.p-row').dataset.pid; ui.placing = ui.placing === pid ? null : pid; renderAll(); if (ui.placing && window.innerWidth < 1000) $('map-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+}
+
+// ── RENDER: TIMELINE ─────────────────────────────────────────
+const LABEL_W = () => window.innerWidth < 600 ? 112 : 150;
+const BREAK_W = 56;
+function placeTimeline() {
+  const card = $('timeline-card');
+  const target = ui.tab === 'timeline' ? $('tab-timeline') : (ui.tab === 'castle' && window.innerWidth >= 1000 ? $('timeline-inline') : null);
+  if (target) { if (card.parentElement !== target) target.appendChild(card); card.style.display = ''; }
+  else card.style.display = 'none';
+}
+function buildAxis(seq, rows, live, t) {
+  const t0 = seq.startedAt;
+  let end = t0;
+  rows.forEach(r => r.segs.forEach(g => { end = Math.max(end, g.b ?? g.a); }));
+  const hasOpen = rows.some(r => r.segs.some(g => g.b == null));
+  if (hasOpen) end += 20000;
+  if (live) end = Math.max(end, t + 5000);
+  end += 3000;
+  // Compressed rally-fill: the stretch where every non-holder row is in rally fill.
+  let brk = null;
+  if (ui.compress && seq.fillMs > 20000) {
+    const ents = seq.entries.filter(e => !e.holder);
+    if (ents.length) {
+      const a = Math.max(...ents.map(e => e.launchAt)) + 4000;
+      const b = Math.min(...ents.map(e => e.launchAt)) + seq.fillMs - 4000;
+      if (b - a > 15000) brk = { a, b };
+    }
+  }
+  const secs = ((end - t0) - (brk ? brk.b - brk.a : 0)) / 1000;
+  const wrapW = $('tl-wrap').clientWidth || 600;
+  const fit = Math.max(0.8, (wrapW - LABEL_W() - (brk ? BREAK_W : 0) - 12) / Math.max(10, secs));
+  const pps = ui.pps || fit;
+  const x = tt => {
+    if (!brk || tt <= brk.a) return (tt - t0) / 1000 * pps;
+    const xa = (brk.a - t0) / 1000 * pps;
+    if (tt < brk.b) return xa + (tt - brk.a) / (brk.b - brk.a) * BREAK_W;
+    return xa + BREAK_W + (tt - brk.b) / 1000 * pps;
+  };
+  return { t0, end, brk, pps, x, width: Math.ceil(x(end)) + 8 };
+}
+function renderTimeline() {
+  const vm = viewModel(); const t = now();
+  const inner = $('tl-inner'), sum = $('tl-summary'), warn = $('tl-warn');
+  $('tl-mode').textContent = vm.live ? (vm.seq.isCounter ? 'LIVE · counter rally' : 'LIVE') : 'Plan · time 0 = GO';
+  $('tl-compress').classList.toggle('on', ui.compress);
+  const cf = conflicts();
+  warn.innerHTML = !vm.live && cf.length ? `<div class="tl-warn">${cf.map(x => '⚠ ' + esc(x)).join('<div></div>')}</div>` : '';
+  $('tl-legend').innerHTML = Object.entries(STAGES).filter(([k]) => k !== 'home').map(([k, s]) => `<span><i style="background:${s.color}"></i>${s.label}</span>`).join('') + (vm.live ? '' : '<span><i style="background:#c8923a;background-image:repeating-linear-gradient(135deg,transparent 0 3px,rgba(255,255,255,.35) 3px 6px)"></i>Hold if the hit succeeds</span>');
+  if (!vm.seq) { inner.innerHTML = '<div class="empty-note" style="margin:12px;">Add players with march times to see the plan.</div>'; sum.innerHTML = ''; inner.style.width = ''; return; }
+  const seq = vm.seq;
+  // group rows
+  const groups = [];
+  const gIndex = {};
+  seq.entries.forEach(e => {
+    const g = e.group; if (!(g in gIndex)) { gIndex[g] = groups.length; groups.push({ id: g, rows: [] }); }
+    groups[gIndex[g]].rows.push({ e, segs: segmentsFor(e, seq) });
+  });
+  const order = g => g.id === '__holders' ? -1 : (seq.teamOrder.indexOf(g.id));
+  groups.sort((a, b) => order(a) - order(b));
+  const allRows = groups.flatMap(g => g.rows);
+  const ax = buildAxis(seq, allRows, vm.live, t);
+  ui.axis = ax;
+  const LW = LABEL_W();
+  // summary chips
+  sum.innerHTML = seq.teamOrder.map((gid, i) => {
+    const ents = seq.entries.filter(e => e.group === gid && !e.holder);
+    if (!ents.length) return '';
+    const l1 = Math.min(...ents.map(e => e.launchAt)), l2 = Math.max(...ents.map(e => e.launchAt));
+    const land = seq.teamLands[gid];
+    const nextId = seq.teamOrder[i + 1];
+    const hold = nextId ? `holds ${fmtMs(seq.teamLands[nextId] - land)} until ${esc(groupName(nextId))}` : (seq.teamOrder.length > 1 && !seq.isCounter ? 'stays in the castle' : '');
+    return `<div class="tl-chip" style="border-left-color:${groupColor(gid)}"><b>${esc(groupName(gid))}</b> · launch ${fmtT(l1 - ax.t0)}${l2 !== l1 ? '–' + fmtMs(l2 - ax.t0) : ''} · lands <b>${fmtT(land - ax.t0)}</b>${hold ? ' · ' + hold : ''}</div>`;
+  }).join('');
+  // ticks
+  const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+  const step = (steps.find(s => s * ax.pps >= 46) || 600) * 1000;
+  let ticks = '', grid = '';
+  for (let tt = ax.t0; tt <= ax.end; tt += step) {
+    if (ax.brk && tt > ax.brk.a && tt < ax.brk.b) continue;
+    const xx = ax.x(tt);
+    ticks += `<div class="tl-tick" style="left:${LW + xx}px">${fmtMs(tt - ax.t0)}</div>`;
+    grid += `<div class="tl-gridline" style="left:${LW + xx}px"></div>`;
+  }
+  let h = `<div class="tl-axis"><div class="lbl-space" style="width:${LW}px">${vm.live ? 'since GO' : 'after GO'}</div>${ticks}</div>`;
+  if (ax.brk) {
+    const bx = LW + ax.x(ax.brk.a);
+    h += `<div class="tl-break-lbl" style="left:${bx}px;width:${BREAK_W}px" title="Rally fill compressed">≈${fmtMs(ax.brk.b - ax.brk.a)}</div>`;
+    h += `<div class="tl-break" style="left:${bx}px;width:${BREAK_W}px"></div>`;
+  }
+  h += grid;
+  // team landing lines
+  seq.teamOrder.forEach(gid => { h += `<div class="tl-land" style="left:${LW + ax.x(seq.teamLands[gid])}px;border-color:${groupColor(gid)}" title="${esc(groupName(gid))} lands"></div>`; });
+  groups.forEach(g => {
+    h += `<div class="tl-team"><div class="tl-label" style="width:${LW}px;color:${groupColor(g.id)}"><span class="team-dot" style="background:${groupColor(g.id)};width:8px;height:8px;"></span>${esc(groupName(g.id))}</div></div>`;
+    g.rows.forEach(({ e, segs }) => {
+      const tc = teamColor(e.team);
+      const mine = !isCoord() && ui.myPlayer === e.id;
+      h += `<div class="tl-row ${mine ? 'mine' : ''}"><div class="tl-label" style="width:${LW}px;border-left:3px solid ${tc}">
+        <div class="n">${esc(e.name)}${vm.live ? `<span data-succ="${esc(e.id)}"></span>` : ''}</div>
+        <div class="m">${vm.live ? `<span data-cd="${esc(e.id)}"></span>` : (e.holder ? 'in castle' : `${fmtMs(e.marchMs)} · go ${fmtT(e.launchAt - ax.t0)}`)}</div>
+      </div><div class="tl-track" style="width:${ax.width}px">`;
+      segs.forEach((g2, si) => {
+        const x1 = ax.x(g2.a), x2 = g2.b == null ? ax.x(ax.end) : ax.x(g2.b);
+        const w = Math.max(2, x2 - x1);
+        const dur = g2.b == null ? null : g2.b - g2.a;
+        const txt = w > 38 && dur != null && g2.s !== 'wait' ? fmtMs(dur) : (w > 60 && g2.b == null ? 'holding' : '');
+        const cls = ['seg', g2.b == null ? 'open' : '', g2.planned ? 'planned-hold' : ''].join(' ');
+        h += `<div class="${cls}" data-e="${esc(e.id)}" data-i="${si}" data-a="${g2.a}" data-b="${g2.b ?? ''}" style="left:${x1}px;width:${w}px;background:${STAGES[g2.s].color}">${txt}</div>`;
+      });
+      h += '</div></div>';
+    });
+  });
+  h += '<div class="tl-now" id="tl-now"></div>';
+  inner.innerHTML = h;
+  inner.style.width = (LW + ax.width) + 'px';
+}
+function bindTimeline() {
+  const inner = $('tl-inner');
+  const tipFor = segEl => {
+    const vm = viewModel(); if (!vm.seq) return;
+    const e = vm.seq.entries.find(x => x.id === segEl.dataset.e); if (!e) return;
+    const g = segmentsFor(e, vm.seq)[Number(segEl.dataset.i)]; if (!g) return;
+    const t0 = vm.seq.startedAt;
+    const r = segEl.getBoundingClientRect();
+    const extra = g.planned ? '<div class="r">Only if this team\'s hit succeeds</div>' : '';
+    showTip(`<b>${esc(e.name)} · ${STAGES[g.s].label}</b><div class="r">${fmtT(g.a - t0)} → ${g.b == null ? 'until relieved' : fmtT(g.b - t0)}</div><div class="r">${g.b == null ? 'open-ended' : 'duration ' + fmtMs(g.b - g.a)}</div>${extra}`, r.left + Math.min(r.width / 2, 120), r.top);
+  };
+  inner.addEventListener('mouseover', ev => { const s = ev.target.closest('.seg'); if (s) tipFor(s); });
+  inner.addEventListener('mouseout', ev => { if (ev.target.closest('.seg')) hideTip(); });
+  inner.addEventListener('click', ev => {
+    if (ev.target.closest('.succ-btn')) return;
+    const s = ev.target.closest('.seg'); if (s) { tipFor(s); clearTimeout(ui.tipH); ui.tipH = setTimeout(hideTip, 2500); }
+  });
+  $('tl-zoom-in').onclick = () => { ui.pps = (ui.axis?.pps || 4) * 1.5; renderTimeline(); frame(true); };
+  $('tl-zoom-out').onclick = () => { ui.pps = Math.max(0.3, (ui.axis?.pps || 4) / 1.5); renderTimeline(); frame(true); };
+  $('tl-fit').onclick = () => { ui.pps = null; renderTimeline(); frame(true); };
+  $('tl-compress').onclick = () => { ui.compress = !ui.compress; ui.pps = null; renderTimeline(); frame(true); };
+}
+function showTip(html, x, y) {
+  const tip = $('tip'); tip.innerHTML = html; tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, x - w / 2)) + 'px';
+  tip.style.top = (y - h - 8 < 6 ? y + 28 : y - h - 8) + 'px';
+}
+function hideTip() { $('tip').style.display = 'none'; }
+
+// ── RENDER: LIST TAB ─────────────────────────────────────────
+function renderList() {
+  const vm = viewModel(); const list = $('list');
+  if (!vm.seq) { list.innerHTML = '<div class="empty-note">No players with march times yet.</div>'; $('list-sub').textContent = ''; return; }
+  const seq = vm.seq;
+  $('list-sub').textContent = vm.live ? 'live · launch order' : 'plan · launch order';
+  list.innerHTML = seq.entries.map(e => {
+    const tc = teamColor(e.team);
+    return `<div class="l-row" data-lrow="${esc(e.id)}" style="${!isCoord() && ui.myPlayer === e.id ? 'border-color:#fff;' : ''}">
+      <div class="l-top"><div class="avatar" style="background:${tc}">${esc(initials(e.name))}</div>
+        <div class="l-name">${esc(e.name)}</div>
+        <span class="pill" style="color:${tc};border-color:${tc}66;background:${tc}22">${esc(teamById(e.team).name)}</span>
+        <span class="l-march">${fmtMs(e.marchMs)}</span>
+        <span class="l-stage" data-lstage="${esc(e.id)}">${vm.live ? '' : (e.holder ? 'IN CASTLE' : fmtT(e.launchAt - seq.startedAt))}</span>
+        ${vm.live ? `<span data-succ="${esc(e.id)}"></span>` : ''}
+      </div>
+      <div class="l-prog"><div class="l-bar"><div data-lbar="${esc(e.id)}"></div></div><div class="l-cd" data-lcd="${esc(e.id)}">${vm.live ? '' : '—'}</div></div>
+    </div>`;
+  }).join('');
+}
+
+// ── LIVE FRAME LOOP ──────────────────────────────────────────
+function frame(force) {
+  if (!roomCode) return;
+  const vm = viewModel();
+  const seq = vm.live ? vm.seq : null;
+  const t = now();
+  if (seq && !force) {
+    const sig = stageSig();
+    if (sig !== ui.lastSig) { renderAll(); return; }
+  }
+  const nowEl = $('tl-now');
+  if (nowEl) {
+    if (seq && ui.axis) { nowEl.style.display = 'block'; nowEl.style.left = (LABEL_W() + ui.axis.x(Math.min(t, ui.axis.end))) + 'px'; }
+    else nowEl.style.display = 'none';
+  }
+  if (!seq) return;
+  // next launch bar
+  const pending = seq.entries.filter(e => !e.holder && e.launchAt > t).sort((a, b) => a.launchAt - b.launchAt);
+  if (pending.length && $('next-cd')) {
+    const n = pending[0]; const ms = n.launchAt - t;
+    $('next-cd').textContent = fmtCd(ms);
+    $('next-cd').style.color = ms <= 3000 ? 'var(--red)' : 'var(--text)';
+    const same = pending.filter(e => e.launchAt === n.launchAt).map(e => e.name);
+    $('next-who').innerHTML = `Next launch: <b>${esc(same.join(', '))}</b> · ${pending.length} remaining`;
+  }
+  seq.entries.forEach(e => {
+    const st = stageAt(e, seq, t);
+    const S0 = STAGES[st.stage];
+    const left = st.end != null ? st.end - t : null;
+    const span = st.end != null && st.start != null ? st.end - st.start : null;
+    const prog = span ? Math.max(0, Math.min(1, 1 - left / span)) : 1;
+    const cdTxt = left != null ? fmtCd(left) : (st.stage === 'hold' ? 'holding' : st.stage === 'home' ? '✓' : '');
+    document.querySelectorAll(`[data-cd="${CSS.escape(e.id)}"]`).forEach(el => { el.innerHTML = `<span style="color:${S0.color};font-weight:700">${S0.short}</span> ${cdTxt}`; });
+    const lb = document.querySelector(`[data-lbar="${CSS.escape(e.id)}"]`); if (lb) { lb.style.width = (st.stage === 'wait' ? (1 - prog) * 100 : prog * 100) + '%'; lb.style.background = st.stage === 'wait' && left != null && left <= 3000 ? 'var(--orange)' : S0.color; }
+    const lc = document.querySelector(`[data-lcd="${CSS.escape(e.id)}"]`); if (lc) { lc.textContent = cdTxt; lc.style.color = S0.color; }
+    const ls = document.querySelector(`[data-lstage="${CSS.escape(e.id)}"]`); if (ls) { const launchNow = st.stage === 'wait' && left != null && left <= 3000; ls.textContent = launchNow ? 'LAUNCH NOW' : S0.short; ls.style.color = launchNow ? 'var(--orange)' : S0.color; }
+    const lr = document.querySelector(`[data-lrow="${CSS.escape(e.id)}"]`); if (lr && (isCoord() || ui.myPlayer !== e.id)) lr.style.borderColor = st.stage === 'home' ? 'var(--border)' : S0.color + '88';
+    document.querySelectorAll(`[data-succ="${CSS.escape(e.id)}"]`).forEach(el => {
+      const show = canMarkSuccess(e, seq, t);
+      if (show && !el.firstChild) el.innerHTML = `<button class="succ-btn" data-id="${esc(e.id)}" onclick="markSuccess('${e.id}')">Success?</button>`;
+      if (!show && el.firstChild) el.innerHTML = '';
+    });
+    // map ring + label
+    const ring = document.querySelector(`[data-ring="${CSS.escape(e.id)}"]`);
+    if (ring) {
+      const deg = Math.round(prog * 360);
+      ring.style.background = st.stage === 'home' ? '#2f855a' : `conic-gradient(${S0.color} ${deg}deg, rgba(255,255,255,.18) ${deg}deg)`;
+      const tcd = ring.querySelector('[data-tcd]'); if (tcd) tcd.textContent = left != null ? fmtCd(left) : (st.stage === 'hold' ? '🏰' : st.stage === 'home' ? '✓' : '');
+    }
+    // my card + T-3 cue
+    if (!isCoord() && ui.myPlayer === e.id) {
+      const ms = $('me-stage'), mc = $('me-cd'), mn = $('me-next');
+      if (ms) {
+        const launchNow = st.stage === 'wait' && left != null && left <= 3000;
+        ms.textContent = launchNow ? 'LAUNCH YOUR RALLY NOW' : (st.stage === 'wait' ? 'LAUNCH IN' : S0.short);
+        ms.style.color = launchNow ? 'var(--orange)' : S0.color;
+        mc.textContent = cdTxt || '—'; mc.style.color = launchNow ? 'var(--orange)' : S0.color;
+        mn.textContent = st.stage === 'wait' ? `Lands ${fmtT(e.landAt - seq.startedAt)}` : st.stage === 'hold' ? (st.end ? 'Then return home' : 'Hold until relieved') : '';
+      }
+      if (st.stage === 'wait' && left != null && left <= 3000 && !ui.beeped[seq.startedAt + e.id]) { ui.beeped[seq.startedAt + e.id] = true; cue(); }
+    }
+  });
+}
+function cue() {
+  try { navigator.vibrate && navigator.vibrate([200, 100, 200, 100, 400]); } catch (e) {}
+  try {
+    const a = ui.audio; if (!a) return; if (a.state === 'suspended') a.resume();
+    [0, 1, 2, 3].forEach(i => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = i === 3 ? 1320 : 880; g.gain.value = 0.15; o.connect(g); g.connect(a.destination); o.start(a.currentTime + i); o.stop(a.currentTime + i + (i === 3 ? 0.5 : 0.15)); });
+  } catch (e) {}
+  showToast('▶ LAUNCH YOUR RALLY NOW!', 4000);
+}
+function loop() { try { frame(false); } catch (e) { console.error(e); } requestAnimationFrame(loop); }
+
+// ── TABS / BOOT ──────────────────────────────────────────────
+function setTab(tab) {
+  ui.tab = tab;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  $('tab-castle').style.display = tab === 'castle' ? '' : 'none';
+  $('tab-timeline').style.display = tab === 'timeline' ? '' : 'none';
+  $('tab-list').style.display = tab === 'list' ? '' : 'none';
+  hideTip();
+  renderAll();
+}
+function boot() {
+  $('gen-btn').onclick = generateCode;
+  $('role-coord').onclick = () => selectRole('coordinator');
+  $('role-viewer').onclick = () => selectRole('viewer');
+  $('join-btn').onclick = joinRoom;
+  $('leave-btn').onclick = leaveRoom;
+  $('copy-btn').onclick = () => { const u = $('share-url-display').textContent; navigator.clipboard.writeText(u).then(() => showToast('Link copied!')).catch(() => prompt('Copy:', u)); };
+  $('iam-select').onchange = e => setMe(e.target.value);
+  $('room-input').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
+  $('name-input').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
+  $('modal-bg').addEventListener('click', e => { if (e.target === $('modal-bg')) closeModal(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); if (ui.placing) { ui.placing = null; renderAll(); } } });
+  document.querySelectorAll('.tab').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+  bindMap(); bindSide(); bindTimeline();
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(renderAll, 120); });
+  const params = new URLSearchParams(location.search);
+  if (params.get('room')) $('room-input').value = params.get('room').toUpperCase();
+  try { const n = localStorage.getItem('rc3:name'); if (n) $('name-input').value = n; } catch (e) {}
+  if (params.get('role') === 'coordinator') selectRole('coordinator');
+  requestAnimationFrame(loop);
+}
+boot();
+
+</script>
+</body>
+</html>
