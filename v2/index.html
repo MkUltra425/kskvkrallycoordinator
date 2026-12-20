@@ -178,6 +178,16 @@ const colors=['#4f8ef7','#f59e0b','#b596ff','#42d7cf'],ids='ABCD';
 const stages={pre:['Prelaunch','#535e77'],wait:['Wait to launch','#96a1b3'],fill:['Rallying','#f05252'],march:['Marching','#31c48d'],hold:['In Castle','#f3cb79'],back:['Returning','#70a7ff'],home:['Home','#94a4ba']};
 const team=(i)=>({name:'Team '+ids[i],color:colors[i],arriveOffsetSecs:i*12});
 const defaults=()=>({players:{},teams:{A:team(0),B:team(1)},settings:{rallyFillMs:300000,prelaunchSecs:10,skipFill:false}});
+function newRoom(){
+ const d=defaults();
+ d.teams.B.arriveOffsetSecs=5;
+ // Tiles use zero-based row and column indices.
+ for(const [name,seconds,team,tile] of [
+  ['John',38,'A','8,3'],['MkUltra',33,'A','7,3'],
+  ['Brian',30,'A','6,3'],['TheKing',33,'B','10,6']
+ ])d.players[uid()]={name,marchMs:seconds*1000,team,tile,role:'leader'};
+ return d
+}
 function norm(data){const d=defaults();return {...d,...data,players:data?.players||{},teams:data?.teams||d.teams,settings:{...d.settings,...data?.settings}}}
 const players=r=>Object.entries(r.players||{}).map(([id,p])=>({...p,id}));
 const validCode=s=>/^[A-Z0-9_-]{1,32}$/.test(s);
@@ -343,7 +353,10 @@ $('join').onsubmit=async ev=>{
   await initFirebase();
   ref=firebaseDb.ref('v3rooms/'+code);
   const initial=await ref.once('value');
-  if(coordinator&&!initial.val()?.teams)await ref.transaction(v=>norm(v),undefined,false);
+  if(!initial.val()||(coordinator&&!initial.val().teams)){
+   const seed=newRoom();
+   await ref.transaction(v=>v==null?seed:norm(v),undefined,false)
+  }
   const member=ref.child('members/'+sessionId);
   const present=async()=>{await member.onDisconnect().remove();await member.set({name:user,role:coordinator?'coordinator':'leader',joinedAt:firebase.database.ServerValue.TIMESTAMP})};
   await present();
@@ -364,8 +377,7 @@ $('share').onclick=async()=>{
 $('generate').onclick=generateCode;generateCode();
 const query=new URLSearchParams(location.search).get('room');if(query)$('room').value=query.toUpperCase();
 $('practice').onclick=()=>{
- const d=defaults();local=coordinator=true;code='SAMPLE';user='Practice';
- ['MkULTRA','Raven','Atlas','Nova','Orion'].forEach((name,i)=>d.players['p'+i]={name,marchMs:[28,32,30,35,40][i]*1000,team:i===4?'B':'A',tile:['2,5','5,2','10,3','11,7','6,12'][i],role:'leader'});
+ const d=newRoom();local=coordinator=true;code='SAMPLE';user='Practice';
  enter();receive(d)
 };
 
@@ -431,7 +443,7 @@ function importRoom(){
 function mapView(){
  const can=coordinator&&!live;
  $('placed').textContent=roster.filter(p=>p.tile).length+' / '+roster.length+' placed';
- $('clear').hidden=!can;$('instructions').textContent=can?'Tap a tile to assign or edit a player. Drag players from the roster to move them.':'Read-only map · Select a player in the roster for details.';
+ $('clear').hidden=!can;$('instructions').textContent=can?'Tap a tile to assign or edit a player. Drag players from the roster to move them.':live?'Each tile counts down to its own launch. GO! marks the start, then the timer tracks the current stage.':'Read-only map · Select a player in the roster for details.';
  const board=$('board');board.innerHTML='<div class="boundary"></div><div class="castle">'+$('keep').innerHTML+'<div id="holder">CASTLE</div></div>';
  const corners={'4,4':'N','4,9':'E','9,4':'W','9,9':'S'};
  for(let i=0;i<196;i++){
@@ -575,13 +587,20 @@ function tick(){
   if(b.key==='hold')held.push(e.team);
   if(e.team==='A'&&b.key==='back'&&!cleared&&!relieved)possible.push(e);
   ink($('g-'+e.id),status(b),col);ink($('l-'+e.id),status(b),col);
-  if($('detailStage')?.dataset.player===e.id)ink($('detailStage'),status(b),col);
+  const until=e.launchAt-t,waiting=!e.defender&&until>0,launching=!e.defender&&until<=0&&until>-1000;
+  const tileStatus=waiting?'Launch in '+formatMs(until):launching?'LAUNCH NOW':status(b);
+  const tileColor=waiting?(until<=3000?'#ffbd59':color(e.team)):launching?'#60ffb8':col;
+  if($('detailStage')?.dataset.player===e.id)ink($('detailStage'),tileStatus,tileColor);
   const bar=$('bar-'+e.id);bar.style.setProperty('--sc',col);bar.style.width=(b.progress*100)+'%';
   const tile=$('tile-'+e.id);
   if(tile){
-   tile.classList.add('live');tile.style.setProperty('--sc',col);tile.style.setProperty('--prog',b.progress*100+'%');
-   tile.querySelector('i').hidden=false;tile.querySelector('span').textContent=Number.isFinite(b.left)?formatMs(b.left):b.key==='home'?'Home':'Hold';
-   tile.dataset.tip=p.name+' · '+status(b)+' · March '+timeLabel(p);tile.setAttribute('aria-label',tile.dataset.tip)
+   const progress=waiting?Math.max(0,1-until/(e.launchAt-s.startedAt)):launching?1:b.progress;
+   tile.classList.add('live');tile.style.setProperty('--sc',tileColor);tile.style.setProperty('--prog',progress*100+'%');
+   tile.querySelector('i').hidden=false;
+   const label=tile.querySelector('span');
+   label.style.color=waiting||launching?tileColor:'';
+   label.textContent=waiting?formatMs(until):launching?'GO!':Number.isFinite(b.left)?formatMs(b.left):b.key==='home'?'Home':'Hold';
+   tile.dataset.tip=p.name+' · '+tileStatus+' · March '+timeLabel(p);tile.setAttribute('aria-label',tile.dataset.tip)
   }
   if(!coordinator&&e.id===mine){
    const left=e.launchAt-t;

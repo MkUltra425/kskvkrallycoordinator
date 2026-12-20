@@ -57,7 +57,31 @@ const click=(p,s)=>p.locator(s).first().click();
 async function join(p,name,role){
  await p.fill('#name',name);await p.selectOption('#role',role);await click(p,'#enter');await p.waitForSelector('#board')
 }
-await join(c,'MkULTRA','coordinator');await join(l,'Raven','viewer');
+await join(l,'Raven','viewer');await join(c,'MkULTRA','coordinator');
+const lineup=[['John',38,'A','8,3'],['MkUltra',33,'A','7,3'],['Brian',30,'A','6,3'],['TheKing',33,'B','10,6']];
+assert.equal(data.teams.B.arriveOffsetSecs,5);
+assert.equal(Object.keys(data.players).length,4);
+for(const [name,seconds,team,tile] of lineup){
+ const player=Object.values(data.players).find(p=>p.name===name);
+ assert.deepEqual([player.marchMs,player.team,player.tile],[seconds*1000,team,tile]);
+}
+async function checkTiles(labels){
+ for(const p of [c,l])for(const [i,[,,,tile]] of lineup.entries())
+  assert.equal(await p.locator('[data-tile="'+tile+'"] span').innerText(),labels[i])
+}
+await click(c,'#go');await tick(0);await checkTiles(['0:10','0:15','0:18','0:20']);
+await c.screenshot({path:'shots/launch.png',fullPage:true});
+await tick(10000);await checkTiles(['GO!','0:05','0:08','0:10']);
+await tick(15000);await checkTiles(['4:55','GO!','0:03','0:05']);
+await tick(18000);await checkTiles(['4:52','4:57','GO!','0:02']);
+await tick(20000);await checkTiles(['4:50','4:55','4:58','GO!']);
+await click(c,'#abort');await tick(0);
+for(const [,,,tile] of lineup){
+ await click(c,'[data-tile="'+tile+'"]');await click(c,'#remove');await click(c,'#remove');
+ await c.locator('#modal').waitFor({state:'hidden'})
+}
+for(let i=6;i<=12;i++){await click(c,'[aria-label="Increase B"]');await l.waitForFunction(n=>room.teams.B.arriveOffsetSecs===n,i)}
+console.log('Default roster and four launch countdowns passed');
 async function add(name,t,team,tile){
  await click(c,tile?'[data-tile="'+tile+'"]':'#add');await c.fill('#pname',name);await c.fill('#march',t);await c.selectOption('#pteam',team);await click(c,'#save');await c.locator('#modal').waitFor({state:'hidden'})
 }
