@@ -1,0 +1,132 @@
+const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:assert/strict');
+const source=fs.readFileSync('v2/index.html','utf8');
+fs.mkdirSync('shots',{recursive:true});
+let browser;
+(async()=>{
+browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+const errors=[],pages=[];
+const stub=`
+let cached=null;
+const snapshot=v=>({val:()=>v});
+function mock(path){
+ return {child:k=>mock(path+'/'+k),onDisconnect:()=>({remove:async()=>{}}),
+ set:value=>window.send({op:'set',path,value}),remove:()=>window.send({op:'remove',path}),
+ once:async()=>snapshot(await window.send({op:'get',path})),
+ on:(type,cb)=>{
+ if(path.startsWith('.info')){cb(snapshot(path.includes('Offset')?window.zone:true));return}
+ window.roomWatch=cb;window.send({op:'get',path}).then(v=>{cached=v;cb(snapshot(cached))})
+ },
+ transaction:async fn=>{
+ for(let i=0;i<10;i++){
+ const state=await window.send({op:'read',path});
+ const value=fn(state.value);let ok=await window.send({op:'update',path,value,rev:state.rev});if(ok)return {committed:true}
+ } throw Error('conflict')
+ }
+ }
+}
+window.firebase={initializeApp:()=>({database:()=>({ref:mock})}),database:{ServerValue:{TIMESTAMP:123}}};
+`;
+let data=null,rev=0,shared=2000000000000;
+async function publish(){
+ await Promise.all(pages.map(p=>p.evaluate(d=>{if(window.roomWatch){cached=d;window.roomWatch(snapshot(d))}},data)))
+}
+async function create(width,zone){
+ const ctx=await browser.newContext({viewport:{width,height:width===390?844:980},deviceScaleFactor:1});
+ const p=await ctx.newPage();pages.push(p);p.setDefaultTimeout(3500);
+ p.on('pageerror',e=>{errors.push(e);console.log(e.message,e.stack?.slice(0,350))});
+ await p.addInitScript(({zone,shared})=>{window.zone=zone;window.fake=shared;Date.now=()=>window.fake-window.zone;navigator.vibrate=()=>{window.buzz=true}},{zone,shared});
+ await p.exposeFunction('send',async({op,path,value,rev:v})=>{
+ if(path.startsWith('v2rooms/')){assert.equal(op,'get');assert.equal(path,'v2rooms/OLD/leaders');return [{name:'Imported',marchMs:0,team:'A'}]}
+ assert(path.startsWith('v3rooms/TEST'));
+ if(op==='get')return data;
+ if(op==='read')return {value:data,rev};
+ if(op==='update'){if(v!==rev)return false;data=value}
+ else {data??={};data.members??={};let id=path.split('/').pop();if(op==='set')data.members[id]=value;else delete data.members[id]}
+ rev++;await publish();return true
+ });
+ await p.route('**/*',r=>{let url=r.request().url();
+ if(url.startsWith('https://preview.test/'))return r.fulfill({body:source,contentType:'text/html'});
+ if(url.includes('firebase-app-compat.min'))return r.fulfill({body:stub,contentType:'text/javascript'});
+ if(url.includes('firebase-database-compat.min'))return r.fulfill({body:'',contentType:'text/javascript'});
+ return r.abort()});
+ await p.goto('https://preview.test/?room=TEST');
+ return p
+}
+let c=await create(1440,2300),l=await create(390,-1700);
+const click=(p,s)=>p.locator(s).first().click();
+async function join(p,name,role){
+ await p.fill('#name',name);await p.selectOption('#role',role);await click(p,'#enter');await p.waitForSelector('#board')
+}
+await join(c,'MkULTRA','coordinator');await join(l,'Raven','viewer');
+async function add(name,t,team,tile){
+ await click(c,tile?'[data-tile="'+tile+'"]':'#add');await c.fill('#pname',name);await c.fill('#march',t);await c.selectOption('#pteam',team);await click(c,'#save');await c.locator('#modal').waitFor({state:'hidden'})
+}
+for(let a of [['MkULTRA','0:28','A','2,5'],['Raven','0:32','A','4,2'],['Atlas','0:30','A','11,3'],['Nova','0:35','A','9,11'],['Orion','0:40','B','6,12']])await add(...a);
+let ps=Object.keys(data.players),id=name=>ps.find(i=>data.players[i].name===name);
+await l.selectOption('#identity',id('Raven'));
+assert.equal(await c.locator('.tile').count(),160);assert.equal(await c.locator('.turret').count(),4);assert.equal(await l.locator('#add').count(),0);
+let entries=()=>l.evaluate(()=>seq.entries);
+let orig=await entries();
+await c.locator('.person[data-id="'+id('Atlas')+'"]').dragTo(c.locator('[data-tile="11,6"]'));
+await l.waitForSelector('[data-tile="11,6"].taken');assert.deepEqual(await entries(),orig);
+let nova='.person[data-id="'+id('Nova')+'"]';
+async function update(t){await click(c,nova);await c.fill('#march',t);await click(c,'#save');await c.locator('#modal').waitFor({state:'hidden'})}
+await update('0:21');assert.equal((await entries())[0].id,id('Raven'));await update('0:35');
+console.log('sync and placement ok');
+async function tick(delta){
+ await Promise.all(pages.map(p=>p.evaluate(t=>window.fake=t,shared+delta)));
+ await c.waitForTimeout(220)
+}
+async function size(p,width){await p.setViewportSize({width,height:width===390?844:980})}
+async function screens(mode){
+ for(const [width,label] of [[1440,'desktop'],[390,'mobile']]){
+ await size(c,width);
+ for(const tab of ['castle','timeline','list']){
+ await c.evaluate(()=>window.scrollTo(0,0));await c.waitForTimeout(80);
+ await click(c,'button[data-tab="'+tab+'"]');await c.evaluate(()=>window.scrollTo(0,0));
+ await c.waitForTimeout(110);
+ const dims=await c.evaluate(()=>[document.documentElement.scrollWidth,innerWidth,document.getElementById('board').offsetWidth]);
+ console.log(mode,label,tab,dims);assert(dims[0]<=width);
+ if(tab==='castle'&&width===390)assert(dims[2]>310&&dims[2]<=390);
+ await c.screenshot({path:'shots/'+label+'-'+mode+'-'+tab+'.png',fullPage:true})
+ }}
+ await c.evaluate(()=>window.scrollTo(0,0));await c.waitForTimeout(80);
+ await size(c,1440);await click(c,'button[data-tab="castle"]')
+}
+await click(c,'[aria-label="Increase B"]');await l.waitForFunction(()=>room.teams.B.arriveOffsetSecs===13);
+await click(c,'[aria-label="Decrease B"]');await l.waitForFunction(()=>room.teams.B.arriveOffsetSecs===12);
+await screens('planning');
+await click(c,'#go');await tick(40000);assert(await l.locator('#mine').innerText().then(x=>x.includes('RALLYING')));
+await screens('live');await click(c,'#abort');await click(c,'#skip');await tick(50000);await click(c,'#go');
+const s=data.sequence;assert.equal(s.startedAt,shared+50000);assert.equal(s.baseLaunchAt,s.startedAt+10000);assert.equal(s.fill,0);
+for(let [name,sec] of Object.entries({MkULTRA:7,Raven:3,Atlas:5,Nova:0,Orion:7})){
+ const e=s.entries.find(x=>x.id===id(name));assert.equal(e.launchAt-s.baseLaunchAt,sec*1000);assert.equal(e.launchAt+e.marchMs-s.baseLaunchAt,(e.team==='A'?35:47)*1000)
+}
+await tick(60000);assert(await l.evaluate(()=>window.buzz));await tick(66000);console.log('leader',await l.innerText('#mine'));await l.screenshot({path:'shots/leader.png',fullPage:true});
+await tick(96000);await click(c,'[data-clear="'+id('Raven')+'"]');await tick(97000);assert((await l.innerText('#mine')).includes('IN CASTLE'));
+await tick(108000);assert((await l.innerText('#mine')).includes('RETURNING'));assert((await l.innerText('#holder')).includes('Team B'));
+await tick(142000);await click(c,'#counter');await tick(188000);assert(data.sequence.isCounter);await click(c,'[data-clear="'+id('Nova')+'"]');await tick(189000);
+assert.equal(data.sequence.events[id('Orion')].stage,'back');assert((await l.innerText('#holder')).includes('Team A'));await click(c,'#abort');await tick(190000);
+assert(data.sequence.abortAt);assert.equal(await l.innerText('#phase'),'Planning');
+await click(c,'#import');await c.fill('#oldcode','OLD');await click(c,'#read');await c.waitForSelector('#go:disabled');assert((await l.innerText('#notice')).includes('Imported'));
+await click(c,'#moreTeam');await click(c,'#moreTeam');assert.equal(Object.keys(data.teams).length,4);
+await click(c,'#clear');await click(c,'#clearYes');await l.waitForSelector('.taken',{state:'detached'});
+const demo=await browser.newPage({viewport:{width:390,height:844}});
+demo.on('pageerror',err=>errors.push(err));
+await demo.goto(require('url').pathToFileURL(require('path').resolve('v2/index.html')).href);
+await click(demo,'#practice');await click(demo,'#go');await demo.waitForSelector('#abort');
+const oldPage=await browser.newPage();
+oldPage.on('pageerror',err=>errors.push(err));
+await oldPage.route('**/*',r=>{
+ const u=r.request().url();
+ if(u.startsWith('https://old.test/'))return r.fulfill({body:fs.readFileSync('index.html','utf8'),contentType:'text/html'});
+ if(u.includes('firebase-app-compat'))return r.fulfill({contentType:'text/javascript',body:`window.paths=[];window.firebase={initializeApp:()=>({database:()=>({ref:k=>{paths.push(k);return {on:(t,cb)=>cb({val:()=>({leaders:[{id:'a',name:'Test',marchMs:30000,team:'A'}]})}),set:async()=>{}}}})})}`});
+ return r.fulfill({contentType:'text/javascript',body:''})
+});
+await oldPage.goto('https://old.test/?room=TEST');
+await oldPage.evaluate(()=>{selectRole('viewer');joinRoom()});
+await oldPage.waitForFunction(()=>window.paths?.includes('v2rooms/TEST'),null,{timeout:4000});
+assert(await oldPage.evaluate(()=>paths.every(k=>k.startsWith('v2rooms/TEST'))));
+console.log('Sample and original v2rooms path passed');
+assert.equal(errors.length,0);console.log('Two contexts passed')
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>browser?.close())
