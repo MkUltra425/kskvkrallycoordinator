@@ -38,7 +38,21 @@ h1,h2,h3{line-height:1.25;letter-spacing:-.4px}h1{font-size:26px}h2{font-size:18
 nav{padding:4px;border-radius:10px;background:#090d14;gap:2px;border:1px solid var(--border)}
 nav button{flex:1;background:none;border:0;padding:8px 18px;color:var(--muted);min-height:36px}nav .selected{background:#25354f;color:#a7caff}
 #phase{font-size:15px;font-weight:650}.stage{color:var(--sc);font-weight:600}
-.layout{display:grid;grid-template-columns:minmax(0,777px) minmax(340px,1fr);gap:16px;align-items:start}
+.layout{display:grid;gap:16px;align-items:start}
+#overview{min-width:0}
+@media(min-width:961px){
+ body:has(#session:not([hidden])[data-tab=castle]) .wrap{width:min(1552px,96%)}
+ #session[data-tab=castle] .layout{grid-template-columns:minmax(0,49fr) minmax(0,51fr)}
+ #session[data-tab=castle] #terrain{position:sticky;top:12px;max-width:777px;width:100%;margin:0 auto}
+ #session[data-tab=castle] #overview{container-type:inline-size}
+ #session[data-tab=castle] .chart{min-width:0;--label:clamp(116px,21cqw,150px)}
+ #session[data-tab=castle] .scroller{max-height:60vh}
+ #session[data-tab=castle] .strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #session[data-tab=castle] .summary{padding:10px}
+ #session[data-tab=castle] .seg{font-size:11px}
+ #session[data-tab=castle] #side{margin-top:14px;align-items:start}
+ @container(min-width:675px){#session[data-tab=castle] #side{grid-template-columns:1fr 1.1fr}}
+}
 #board{display:grid;grid-template-columns:repeat(14,1fr);grid-template-rows:repeat(14,1fr);gap:3px;position:relative;aspect-ratio:1;margin:16px auto 0;width:100%;max-width:739px;isolation:isolate;container-type:inline-size}
 .tile{background:linear-gradient(145deg,#26334a,#1c283a);border:1px solid #44547054;position:relative;padding:0;min-height:0;border-radius:5px;display:flex;flex-direction:column;gap:0;line-height:1.15;align-items:center;justify-content:center;overflow:hidden}
 .tile.edge{background:#1a2231}.tile:not(.taken):not(:disabled):hover,.tile.over{background:#34558a;border-color:#83bbff}
@@ -63,7 +77,7 @@ nav button{flex:1;background:none;border:0;padding:8px 18px;color:var(--muted);m
 .person .badge{width:31px;height:31px;padding:0}.person .tag{font-size:12px}.spacer{flex:1}
 #settings{border-top:1px solid var(--border2);margin-top:15px;padding-top:13px}#settings input{width:18px;height:18px;margin:0;accent-color:var(--orange)}
 #notice{background:#32261c;border:1px solid #6f5130;border-radius:9px;color:#ffd394;margin-bottom:14px;padding:9px 14px;font-size:13px}summary{cursor:pointer}
-#timeline{margin-top:16px}.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:16px 0}
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:16px 0}
 .summary{border:1px solid var(--border);border-top:2px solid var(--team);border-radius:9px;background:#101722;padding:12px}.summary b{color:var(--team)}
 .scroller{overflow-x:auto;max-width:100%;overscroll-behavior-x:contain;margin-top:17px;padding-bottom:12px;scrollbar-width:thin}
 .chart{position:relative;min-width:770px;--label:165px}.gline{display:grid;grid-template-columns:var(--label) 1fr;align-items:center;border-top:1px solid var(--border);min-height:54px}
@@ -101,8 +115,9 @@ dialog .row label{flex:1}.err{color:#ff9898}#flash{position:sticky;top:6px;z-ind
 <div id="layout" class="layout">
 <section class="panel" id="terrain"><div class="row"><h2>Castle View</h2><div class="tools"><span id="placed" class="sub"></span><button id="clear" class="mini">Clear map</button></div></div>
 <div id="board"></div><div id="legend" class="key"></div><p id="instructions" class="sub" style="margin-top:9px"></p></section>
-<div id="side"></div></div>
-<section id="timeline" class="panel"></section><section id="list" class="panel" hidden></section>
+<div id="overview"><section id="timeline" class="panel"></section>
+<div id="side"></div></div></div>
+<section id="list" class="panel" hidden></section>
 </div></main><dialog id="modal"></dialog><div id="toast" role="status"></div><div id="tip"></div>
 <template id="keep"><svg viewBox="0 0 300 300" aria-hidden="true">
 <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#0b1224"/><stop offset="1" stop-color="#455779"/></linearGradient>
@@ -508,7 +523,7 @@ function listView(){
  $('list').innerHTML='<div class="row" style="margin-bottom:14px"><h2>Launch order</h2><span class="sub">'+seq.entries.length+' active</span></div>'+seq.entries.map(e=>'<div class="listrow"><div class="row"><div class="flex">'+badge(e.team)+'<b>'+esc(room.players[e.id].name)+'</b><small>'+formatMarch(e.marchMs)+' march</small></div><b class="stage" id="l-'+e.id+'">'+(e.defender?'Garrison':'Launch '+rel(seq,e.launchAt))+'</b></div><div class="progress"><i id="bar-'+e.id+'" style="width:'+(live?'0':'100')+'%;--sc:'+color(e.team)+'"></i></div></div>').join('')+roster.filter(p=>p.role==='backup'||!p.marchMs).map(p=>'<p class="muted">'+esc(p.name)+' · '+(p.role==='backup'?'Backup':'Missing march time')+'</p>').join('')
 }
 function showTab(t){
- tab=t;$('session').dataset.tab=t;$('layout').hidden=t!=='castle';$('list').hidden=t!=='list';$('timeline').hidden=t==='list';
+ tab=t;$('session').dataset.tab=t;$('layout').hidden=t==='list';$('terrain').hidden=$('side').hidden=t!=='castle';$('list').hidden=t!=='list';$('timeline').hidden=t==='list';
  all('nav button').forEach(b=>{b.classList.toggle('selected',b.dataset.tab===t);b.setAttribute('aria-pressed',b.dataset.tab===t)})
 }
 all('nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));

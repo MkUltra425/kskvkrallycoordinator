@@ -87,6 +87,11 @@ async function screens(mode){
  await c.waitForTimeout(110);
  const dims=await c.evaluate(()=>[document.documentElement.scrollWidth,innerWidth,document.getElementById('board').offsetWidth]);
  console.log(mode,label,tab,dims);assert(dims[0]<=width);
+ if(tab==='castle'&&width>960){
+   const map=await c.locator('#terrain').boundingBox(),timeline=await c.locator('#timeline').boundingBox();
+   assert(timeline.x>=map.x+map.width && Math.abs(map.y-timeline.y)<2);
+   assert(await c.locator('.scroller').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+ }
  if(tab==='castle'&&width===390)assert(dims[2]>310&&dims[2]<=390);
  await c.screenshot({path:'shots/'+label+'-'+mode+'-'+tab+'.png',fullPage:true})
  }}
