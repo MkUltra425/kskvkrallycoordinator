@@ -333,6 +333,7 @@ const FIREBASE_CONFIG = {
   appId: "1:303019223315:web:604ee15bbe173dd68bd2e6"
 };
 const ROOT = 'v3rooms/';
+const ARTIFACT = !!window.RC_ARTIFACT; // hosted as a Claude artifact: shared db, no presence, no v1 import
 const OLD_ROOT = 'v2rooms/';
 
 // ── CONSTANTS ────────────────────────────────────────────────
@@ -399,7 +400,9 @@ function isCoord() { return myRole === 'coordinator'; }
 
 // ── TEAMS / PLAYERS ──────────────────────────────────────────
 function teamList() {
-  return Object.entries(S.teams || {}).map(([id, t]) => ({ id, ...t, offsetSecs: id === 'A' ? 0 : (t.offsetSecs ?? 12) }))
+  const teams = { ...(S.teams || {}) };
+  if (!teams.A) teams.A = { name: TEAM_PRESETS[0].name, color: TEAM_PRESETS[0].color, offsetSecs: 0 };
+  return Object.entries(teams).map(([id, t]) => ({ id, ...t, offsetSecs: id === 'A' ? 0 : (t.offsetSecs ?? 12) }))
     .sort((a, b) => a.offsetSecs - b.offsetSecs || a.id.localeCompare(b.id));
 }
 function teamById(id) { const t = (S.teams || {})[id]; return t ? { id, ...t } : (S.teams?.A ? { id: 'A', ...S.teams.A } : { id: 'A', ...TEAM_PRESETS[0] }); }
@@ -543,11 +546,12 @@ function startListener() {
   roomRef = db.ref(rp());
   roomListener = roomRef.on('value', snap => {
     const v = snap.val() || {};
+    const confirmed = !v.__unconfirmed; delete v.__unconfirmed;
     S = { players: v.players || {}, teams: v.teams || {}, settings: v.settings || {}, sequence: v.sequence || null, members: v.members || {} };
     if (S.sequence && !Array.isArray(S.sequence.entries)) S.sequence.entries = Object.values(S.sequence.entries || {});
-    if (!loaded) {
+    if (!loaded && confirmed) {
       loaded = true;
-      if (isCoord() && !v.teams) {
+      if (isCoord() && !Object.keys(v.teams || {}).length) {
         dbSet('teams', { A: { name: 'Team A', color: TEAM_PRESETS[0].color, offsetSecs: 0 }, B: { name: 'Team B', color: TEAM_PRESETS[1].color, offsetSecs: 12 } });
         if (!v.settings) dbSet('settings', { rallyFillMs: DEFAULT_FILL_MS, skipFill: false });
       }
@@ -578,16 +582,18 @@ async function joinRoom() {
   $('lobby-screen').style.display = 'none';
   $('session-screen').style.display = 'block';
   $('room-display').textContent = roomCode;
-  $('share-url-display').textContent = location.href.split('?')[0].split('#')[0] + '?room=' + encodeURIComponent(roomCode);
+  $('share-url-display').textContent = ARTIFACT ? 'Room ' + roomCode + ': open this page and enter the same room code' : location.href.split('?')[0].split('#')[0] + '?room=' + encodeURIComponent(roomCode);
   $('my-name-display').textContent = myName;
   $('my-role-badge').innerHTML = '<span class="role-badge ' + myRole + '">' + (isCoord() ? '⌖ Coordinator' : '▶ Rally Leader') + '</span>';
   $('iam-wrap').style.display = isCoord() ? 'none' : 'inline-flex';
-  history.replaceState(null, '', '?room=' + encodeURIComponent(roomCode));
+  try { if (!ARTIFACT) history.replaceState(null, '', '?room=' + encodeURIComponent(roomCode)); } catch (e) {}
   renderAll();
   try {
     await initFirebase();
-    db.ref(rp('members/' + myId)).set({ name: myName, role: myRole, joinedAt: Date.now() });
-    try { db.ref(rp('members/' + myId)).onDisconnect().remove(); } catch (e) {}
+    if (!ARTIFACT) {
+      db.ref(rp('members/' + myId)).set({ name: myName, role: myRole, joinedAt: Date.now() });
+      try { db.ref(rp('members/' + myId)).onDisconnect().remove(); } catch (e) {}
+    }
     startListener();
     $('conn-status').textContent = 'Connected';
   } catch (err) {
@@ -598,14 +604,14 @@ async function joinRoom() {
 }
 function leaveRoom() {
   if (!roomCode) return;
-  if (db && myId) db.ref(rp('members/' + myId)).remove();
+  if (db && myId && !ARTIFACT) db.ref(rp('members/' + myId)).remove();
   stopListener();
   S = { players: {}, teams: {}, settings: {}, sequence: null, members: {} };
   roomCode = ''; myId = null; loaded = false; ui.placing = null;
   $('lobby-screen').style.display = '';
   $('session-screen').style.display = 'none';
   window.removeEventListener('beforeunload', leaveRoom);
-  history.replaceState(null, '', location.pathname);
+  try { if (!ARTIFACT) history.replaceState(null, '', location.pathname); } catch (e) {}
 }
 
 // ── COORDINATOR ACTIONS ──────────────────────────────────────
@@ -721,7 +727,7 @@ function renderAll() {
   if (side.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) ui.sideDirty = true;
   else renderSide();
   placeTimeline(); renderTimeline(); renderList();
-  $('viewer-count').textContent = Object.keys(S.members || {}).length + ' connected';
+  $('viewer-count').textContent = ARTIFACT ? '' : Object.keys(S.members || {}).length + ' connected';
   ui.lastSig = stageSig();
   frame(true);
 }
@@ -981,7 +987,7 @@ function renderSide() {
   h += '</div>';
 
   h += `<div class="card"><div class="card-title">🚀 Players <span class="card-title-sub">${playerList().length}</span>`;
-  if (coord) h += `<span class="spacer"></span><button class="btn xs" onclick="importOldRoom()" title="Copy leaders from this room code in the original coordinator">Import old room</button><button class="btn xs" onclick="addPlayerRow()">+ Add</button>`;
+  if (coord) h += `<span class="spacer"></span>${ARTIFACT ? '' : '<button class="btn xs" onclick="importOldRoom()" title="Copy leaders from this room code in the original coordinator">Import old room</button>'}<button class="btn xs" onclick="addPlayerRow()">+ Add</button>`;
   h += '</div>';
   const ps = sortedPlayers();
   if (!ps.length) h += `<div class="empty-note">${coord ? 'No players yet. Click a tile on the map or “+ Add”.' : 'Waiting for the coordinator to add players…'}</div>`;
@@ -1285,6 +1291,8 @@ function boot() {
   let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(renderAll, 120); });
   const params = new URLSearchParams(location.search);
   if (params.get('room')) $('room-input').value = params.get('room').toUpperCase();
+  if (ARTIFACT && !$('room-input').value) $('room-input').value = (location.hash.slice(1) || 'MAIN').toUpperCase();
+  if (ARTIFACT) document.querySelector('.share-row').style.display = 'none';
   try { const n = localStorage.getItem('rc3:name'); if (n) $('name-input').value = n; } catch (e) {}
   if (params.get('role') === 'coordinator') selectRole('coordinator');
   requestAnimationFrame(loop);
