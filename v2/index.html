@@ -105,6 +105,8 @@ select.input{appearance:auto;}
 .tile.mine{outline:2.5px solid #fff;outline-offset:1px;}
 .tile .ini{font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);}
 .tile .sub{font-family:var(--mono);font-weight:600;color:rgba(255,255,255,.85);}
+.tile .tcd{font-family:var(--mono);font-weight:800;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.7);font-variant-numeric:tabular-nums;line-height:1;}
+.tile .ini.small{opacity:.85;}
 .tile .sub.none{color:#fcd34d;}
 .tile.placing-target.empty{background:rgba(251,191,36,0.35);}
 .map-border{position:absolute;border:2px solid #ef4444;border-radius:3px;pointer-events:none;}
@@ -161,15 +163,22 @@ select.input{appearance:auto;}
 .tl-break-lbl{position:absolute;top:0;height:24px;display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--text-dim);font-family:var(--mono);background:var(--bg3);}
 .tl-team{display:flex;height:24px;align-items:center;border-bottom:1px solid var(--border);}
 .tl-team .tl-label{height:100%;display:flex;flex-direction:row;align-items:center;gap:6px;padding-left:8px;font-size:11px;font-weight:700;border-right:1px solid var(--border);}
-.tl-row{display:flex;height:36px;border-bottom:1px solid var(--border);position:relative;}
+.tl-row{display:flex;height:48px;border-bottom:1px solid var(--border);position:relative;}
 .tl-row.mine{background:rgba(255,255,255,.04);}
 .tl-label{display:flex;flex-direction:column;justify-content:center;padding:0 8px;border-right:1px solid var(--border);overflow:hidden;}
 .tl-label .n{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px;}
 .tl-label .m{font-size:10px;color:var(--text-dim);font-family:var(--mono);white-space:nowrap;}
+.timer{display:flex;align-items:center;gap:6px;white-space:nowrap;margin-top:2px;}
+.timer .chip{font-size:9px;font-weight:800;letter-spacing:.04em;padding:1px 5px;border-radius:4px;color:#fff;}
+.timer .t{font-family:var(--mono);font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;}
+.plan-go{font-family:var(--mono);font-size:13px;font-weight:800;color:var(--text);}
+@keyframes launch-pulse{0%,100%{box-shadow:0 0 0 0 rgba(245,158,11,.0)}50%{box-shadow:0 0 0 4px rgba(245,158,11,.55)}}
+.launch-now{animation:launch-pulse .6s ease-in-out infinite;}
+@media (prefers-reduced-motion:reduce){.launch-now{animation:none;outline:3px solid #f59e0b;}}
 .tl-track{position:relative;flex-shrink:0;}
-.seg{position:absolute;top:8px;height:20px;border-radius:4px;font-size:10px;font-weight:600;color:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;cursor:pointer;font-family:var(--mono);}
+.seg{position:absolute;top:10px;height:28px;border-radius:4px;font-size:10px;font-weight:600;color:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;cursor:pointer;font-family:var(--mono);}
 .seg.past{opacity:.38;}
-.seg.cur{box-shadow:0 0 0 1.5px #fff;}
+.seg.cur{box-shadow:0 0 0 2px #fff;font-size:13px;font-weight:800;}
 .seg.open{-webkit-mask-image:linear-gradient(90deg,#000 70%,transparent);mask-image:linear-gradient(90deg,#000 70%,transparent);}
 .seg.planned-hold{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.0) 0 5px,rgba(255,255,255,.18) 5px 10px)!important;}
 .tl-land{position:absolute;top:24px;bottom:0;border-left:2px solid;opacity:.7;pointer-events:none;z-index:1;}
@@ -184,11 +193,11 @@ select.input{appearance:auto;}
 .l-top{display:flex;align-items:center;gap:10px;}
 .l-name{font-size:14px;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .l-march{font-family:var(--mono);font-size:12px;color:var(--text-dim);}
-.l-stage{font-size:11px;font-weight:700;letter-spacing:.03em;}
+.l-stage{font-size:11px;font-weight:800;letter-spacing:.04em;padding:2px 8px;border-radius:5px;color:#fff;background:var(--bg4);white-space:nowrap;}
 .l-prog{display:flex;align-items:center;gap:12px;}
-.l-bar{flex:1;height:6px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden;}
+.l-bar{flex:1;height:10px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden;}
 .l-bar>div{height:100%;border-radius:99px;width:0;}
-.l-cd{font-family:var(--mono);font-size:12px;font-weight:600;width:48px;text-align:right;}
+.l-cd{font-family:var(--mono);font-size:26px;font-weight:800;min-width:84px;text-align:right;font-variant-numeric:tabular-nums;line-height:1;}
 
 /* Me card */
 .me-card{border-width:2px;}
@@ -210,6 +219,7 @@ select.input{appearance:auto;}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(120px);background:var(--bg2);border:1px solid var(--border2);border-radius:var(--radius-sm);box-shadow:0 8px 32px rgba(0,0,0,.4);padding:10px 20px;font-size:13px;font-weight:500;transition:transform .3s ease,opacity .3s;z-index:9999;max-width:92vw;text-align:center;opacity:0;visibility:hidden;}
 .toast.show{transform:translateX(-50%) translateY(0);opacity:1;visibility:visible;}
 @media (max-width:600px){
+  .timer{gap:4px;}.timer .chip{font-size:8px;padding:1px 3px;}.timer .t{font-size:15px;}
   .app{padding:14px 10px 50px;}
   .card{padding:14px 12px;}
   .header h1{font-size:20px;}
@@ -842,7 +852,8 @@ function renderMap() {
     const bg = live && e ? `background:${tc};padding:3px;` : `background:linear-gradient(135deg,${tc}cc,${tc});border:1.5px solid ${tc};`;
     h += `<div class="${cls}" data-k="${k}" data-p="${esc(p.id)}" ${editable ? 'draggable="true"' : ''} ${ring} style="${st}${bg}">`;
     if (live && e) h += `<div style="width:100%;height:100%;border-radius:3px;background:${tc};display:flex;flex-direction:column;align-items:center;justify-content:center;">`;
-    h += `<div class="ini" style="font-size:${fs}px">${esc(initials(p.name))}</div>${TILE >= 26 ? sub : (live && e ? '' : '')}`;
+    if (live && e) h += `${TILE >= 30 ? `<div class="ini small" style="font-size:${Math.max(8, Math.round(TILE * 0.2))}px">${esc(initials(p.name))}</div>` : ''}<div class="tcd" data-tcd="${esc(p.id)}" style="font-size:${Math.max(9, Math.round(TILE * (TILE >= 30 ? 0.3 : 0.42)))}px"></div>`;
+    else h += `<div class="ini" style="font-size:${fs}px">${esc(initials(p.name))}</div>${TILE >= 26 ? sub : ''}`;
     if (live && e) h += '</div>';
     h += '</div>';
   }
@@ -1123,7 +1134,7 @@ function renderTimeline() {
       const mine = !isCoord() && ui.myPlayer === e.id;
       h += `<div class="tl-row ${mine ? 'mine' : ''}"><div class="tl-label" style="width:${LW}px;border-left:3px solid ${tc}">
         <div class="n">${esc(e.name)}${vm.live ? `<span data-succ="${esc(e.id)}"></span>` : ''}</div>
-        <div class="m">${vm.live ? `<span data-cd="${esc(e.id)}"></span>` : (e.holder ? 'in castle' : `${fmtMs(e.marchMs)} · go ${fmtT(e.launchAt - ax.t0)}`)}</div>
+        ${vm.live ? `<div class="timer" data-cd="${esc(e.id)}"></div>` : `<div class="m">${e.holder ? 'in castle' : `${fmtMs(e.marchMs)} · <span class="plan-go">GO ${fmtT(e.launchAt - ax.t0)}</span>`}</div>`}
       </div><div class="tl-track" style="width:${ax.width}px">`;
       segs.forEach((g2, si) => {
         const x1 = ax.x(g2.a), x2 = g2.b == null ? ax.x(ax.end) : ax.x(g2.b);
@@ -1131,7 +1142,7 @@ function renderTimeline() {
         const dur = g2.b == null ? null : g2.b - g2.a;
         const txt = w > 38 && dur != null && g2.s !== 'wait' ? fmtMs(dur) : (w > 60 && g2.b == null ? 'holding' : '');
         const cls = ['seg', g2.b == null ? 'open' : '', g2.planned ? 'planned-hold' : ''].join(' ');
-        h += `<div class="${cls}" data-e="${esc(e.id)}" data-i="${si}" data-a="${g2.a}" data-b="${g2.b ?? ''}" style="left:${x1}px;width:${w}px;background:${STAGES[g2.s].color}">${txt}</div>`;
+        h += `<div class="${cls}" data-e="${esc(e.id)}" data-i="${si}" data-sa="${g2.a}" data-a="${g2.a}" data-b="${g2.b ?? ''}" style="left:${x1}px;width:${w}px;background:${STAGES[g2.s].color}">${txt}</div>`;
       });
       h += '</div></div>';
     });
@@ -1183,10 +1194,10 @@ function renderList() {
         <div class="l-name">${esc(e.name)}</div>
         <span class="pill" style="color:${tc};border-color:${tc}66;background:${tc}22">${esc(teamById(e.team).name)}</span>
         <span class="l-march">${fmtMs(e.marchMs)}</span>
-        <span class="l-stage" data-lstage="${esc(e.id)}">${vm.live ? '' : (e.holder ? 'IN CASTLE' : fmtT(e.launchAt - seq.startedAt))}</span>
+        <span class="l-stage" data-lstage="${esc(e.id)}">${vm.live ? '' : (e.holder ? 'IN CASTLE' : 'PLAN')}</span>
         ${vm.live ? `<span data-succ="${esc(e.id)}"></span>` : ''}
       </div>
-      <div class="l-prog"><div class="l-bar"><div data-lbar="${esc(e.id)}"></div></div><div class="l-cd" data-lcd="${esc(e.id)}">${vm.live ? '' : '—'}</div></div>
+      <div class="l-prog"><div class="l-bar"><div data-lbar="${esc(e.id)}"></div></div><div class="l-cd" data-lcd="${esc(e.id)}" style="${vm.live ? '' : 'font-size:18px'}">${vm.live ? '' : (e.holder ? '' : 'GO ' + fmtT(e.launchAt - seq.startedAt))}</div></div>
     </div>`;
   }).join('');
 }
@@ -1223,11 +1234,28 @@ function frame(force) {
     const span = st.end != null && st.start != null ? st.end - st.start : null;
     const prog = span ? Math.max(0, Math.min(1, 1 - left / span)) : 1;
     const cdTxt = left != null ? fmtCd(left) : (st.stage === 'hold' ? 'holding' : st.stage === 'home' ? '✓' : '');
-    document.querySelectorAll(`[data-cd="${CSS.escape(e.id)}"]`).forEach(el => { el.innerHTML = `<span style="color:${S0.color};font-weight:700">${S0.short}</span> ${cdTxt}`; });
+    const launchNow = st.stage === 'wait' && left != null && left <= 3000;
+    const chipBg = launchNow ? '#f59e0b' : S0.color;
+    const chipTxt = launchNow ? 'LAUNCH NOW' : (st.stage === 'wait' ? 'LAUNCH IN' : S0.short);
+    const SHORT = { wait: 'GO IN', fill: 'FILL', march: 'MARCH', hold: 'HOLD', return: 'BACK', home: 'HOME' };
+    const chipTl = window.innerWidth < 600 ? (launchNow ? 'GO!' : SHORT[st.stage]) : chipTxt;
+    const tColor = launchNow ? '#f59e0b' : (st.stage === 'wait' ? 'var(--text)' : S0.color);
+    document.querySelectorAll(`[data-cd="${CSS.escape(e.id)}"]`).forEach(el => {
+      const key = chipTl + '|' + cdTxt;
+      if (el._k !== key) { el._k = key; el.innerHTML = `<span class="chip" style="background:${chipBg}">${chipTl}</span><span class="t" style="color:${tColor}">${esc(cdTxt)}</span>`; }
+      const lab = el.closest('.tl-label'); if (lab) lab.classList.toggle('launch-now', launchNow);
+    });
+    const curIdx = st.seg ? segmentsFor(e, seq).findIndex(g => g.s === st.stage && g.a === st.start) : -1;
+    document.querySelectorAll(`.seg[data-e="${CSS.escape(e.id)}"]`).forEach(sg => {
+      const isCur = curIdx >= 0 && sg.dataset.i === String(curIdx);
+      sg.classList.toggle('cur', !!isCur);
+      sg.classList.toggle('past', sg.dataset.b !== '' && Number(sg.dataset.b) <= t);
+      if (isCur && left != null && parseFloat(sg.style.width) > 34) sg.textContent = fmtCd(left);
+    });
     const lb = document.querySelector(`[data-lbar="${CSS.escape(e.id)}"]`); if (lb) { lb.style.width = (st.stage === 'wait' ? (1 - prog) * 100 : prog * 100) + '%'; lb.style.background = st.stage === 'wait' && left != null && left <= 3000 ? 'var(--orange)' : S0.color; }
-    const lc = document.querySelector(`[data-lcd="${CSS.escape(e.id)}"]`); if (lc) { lc.textContent = cdTxt; lc.style.color = S0.color; }
-    const ls = document.querySelector(`[data-lstage="${CSS.escape(e.id)}"]`); if (ls) { const launchNow = st.stage === 'wait' && left != null && left <= 3000; ls.textContent = launchNow ? 'LAUNCH NOW' : S0.short; ls.style.color = launchNow ? 'var(--orange)' : S0.color; }
-    const lr = document.querySelector(`[data-lrow="${CSS.escape(e.id)}"]`); if (lr && (isCoord() || ui.myPlayer !== e.id)) lr.style.borderColor = st.stage === 'home' ? 'var(--border)' : S0.color + '88';
+    const lc = document.querySelector(`[data-lcd="${CSS.escape(e.id)}"]`); if (lc) { lc.textContent = cdTxt; lc.style.color = tColor; }
+    const ls = document.querySelector(`[data-lstage="${CSS.escape(e.id)}"]`); if (ls) { ls.textContent = chipTxt; ls.style.background = chipBg; ls.style.color = '#fff'; }
+    const lr = document.querySelector(`[data-lrow="${CSS.escape(e.id)}"]`); if (lr) { if (isCoord() || ui.myPlayer !== e.id) lr.style.borderColor = st.stage === 'home' ? 'var(--border)' : (launchNow ? '#f59e0b' : S0.color + '88'); lr.classList.toggle('launch-now', launchNow); }
     document.querySelectorAll(`[data-succ="${CSS.escape(e.id)}"]`).forEach(el => {
       const show = canMarkSuccess(e, seq, t);
       if (show && !el.firstChild) el.innerHTML = `<button class="succ-btn" data-id="${esc(e.id)}" onclick="markSuccess('${e.id}')">Success?</button>`;
@@ -1238,7 +1266,12 @@ function frame(force) {
     if (ring) {
       const deg = Math.round(prog * 360);
       ring.style.background = st.stage === 'home' ? '#2f855a' : `conic-gradient(${S0.color} ${deg}deg, rgba(255,255,255,.18) ${deg}deg)`;
-      const tcd = ring.querySelector('[data-tcd]'); if (tcd) tcd.textContent = left != null ? fmtCd(left) : (st.stage === 'hold' ? '🏰' : st.stage === 'home' ? '✓' : '');
+      const tcd = ring.querySelector('[data-tcd]');
+      if (tcd) {
+        const small = ring.offsetWidth < 30;
+        tcd.textContent = left != null ? (small ? (left < 99500 ? String(Math.ceil(left / 1000)) : Math.ceil(left / 60000) + 'm') : fmtCd(left)) : (st.stage === 'hold' ? '🏰' : st.stage === 'home' ? '✓' : '');
+      }
+      ring.classList.toggle('launch-now', launchNow);
     }
     // my card + T-3 cue
     if (!isCoord() && ui.myPlayer === e.id) {
