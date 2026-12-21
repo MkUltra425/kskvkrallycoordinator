@@ -130,6 +130,20 @@ dialog .row label{flex:1}.err{color:#ff9898}#flash{position:sticky;top:6px;z-ind
 #field.placing #routes{cursor:crosshair}
 #field.placing:before{content:'Tap map to place marker';position:absolute;z-index:4;top:8px;left:8px;pointer-events:none;background:#102032;color:#ffdb85;padding:8px;border-radius:6px;font-size:12px}
 @media(max-width:520px){#mapmode button{padding:6px;font-size:11px}#pins .pin{padding:3px}.launchOrder{font-size:10px;width:14px;height:14px;margin-right:3px}#pins .pin span{margin-left:3px}}
+
+#cityKey{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+#cityKey:empty{display:none}
+#cityKey button{display:flex;align-items:center;gap:5px;min-width:0;max-width:100%;padding:5px 7px;min-height:34px;font-size:12px;background:#101823;border-color:#354255}
+#cityKey b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--team)}
+#cityKey small{color:#c0cbd9;font-size:12px;font-variant-numeric:tabular-nums}
+#cityKey .launchOrder,#pins .launchOrder{margin:0}
+#cityKey button:hover,#cityKey button.lit,#cityKey button:focus-visible{border-color:var(--team);background:#273852}
+#pins .pin{padding:2px;min-height:0;min-width:0;border-radius:20px;display:flex;align-items:center;max-width:none}
+#pins .pin .launchOrder{width:18px;height:18px;font-size:11px}
+#pins .pin.lit{outline:2px solid white;box-shadow:0 0 12px var(--team)}
+#pins .pin span{display:none}
+#field.timed .pin span{display:inline;margin:0 4px;font-size:12px}
+@media(max-width:540px){#cityKey{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#cityKey small{margin-left:auto}#pins .pin .launchOrder{width:15px;height:15px;font-size:10px}#field.timed .pin span{font-size:11px;margin:0 2px}}
 </style></head><body>
 <header><div class="wrap row"><div class="brand"><svg class="emblem" viewBox="0 0 40 44"><path d="M3 6 20 2l17 4v16q0 11-17 20Q3 33 3 22Z" fill="#1b335c"/><path fill="currentColor" stroke="none" d="M9 12h5v4h4v-4h4v4h4v-4h5v8l-3 2v8l-6 4v-7a2 2 0 1 0-4 0v7l-6-4v-8l-3-2Z"/></svg>Rally Coordinator <span class="badge">V2</span></div>
 <div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
@@ -155,7 +169,7 @@ dialog .row label{flex:1}.err{color:#ff9898}#flash{position:sticky;top:6px;z-ind
 <div id="camera"><button id="closer" aria-label="Zoom in">+</button><button id="farther" aria-label="Zoom out">−</button><button id="centerMap" aria-label="Reset camera">◎</button></div>
 <div id="rehearse" hidden><button id="pauseSim">Pause</button><input type="range" id="seek" aria-label="Preview time" min="0" step="100"><output id="simTime"></output></div>
 </div>
-<div id="battleTools"><label><input type="checkbox" id="ghosts" checked> Show sample cities</label><button class="mini" id="newMark">+ Marker</button></div><div id="board"></div><div id="legend" class="key"></div><p id="instructions" class="sub" style="margin-top:9px"></p></section>
+<div id="cityKey" aria-label="City names and march times"></div><div id="battleTools"><label><input type="checkbox" id="ghosts" checked> Show sample cities</label><button class="mini" id="newMark">+ Marker</button></div><div id="board"></div><div id="legend" class="key"></div><p id="instructions" class="sub" style="margin-top:9px"></p></section>
 <div id="overview"><section id="timeline" class="panel"></section>
 <div id="side"></div></div></div>
 <section id="list" class="panel" hidden></section>
@@ -828,9 +842,14 @@ function label(text,x,y,color,record,small=false){
  let a=fx.measureText(text).width+(mobile?13:21),b=sz+(small?8:12);
  if(x<-a/2||x>w+a/2||y<-b||y>h+b)return;
  x=clamp(x,a/2+4,w-a/2-4);y=clamp(y,b/2+5,h-b/2-5);
- for(let i=0;i<7;i++){
- if(!tags.some(t=>abs(x-t.x)<(a+t.a)/2+2&&abs(y-t.y)<(b+t.b)/2+2))break;
- y+=y>b*2?-(b+3):b+3;
+ const clear=(xx,yy)=>xx>a/2&&xx<w-a/2&&yy>b/2&&yy<h-b/2&&!tags.some(t=>abs(xx-t.x)<(a+t.a)/2+2&&abs(yy-t.y)<(b+t.b)/2+2);
+ if(!clear(x,y)){
+  search:for(let radius=3;radius<100;radius+=3){
+   for(let k=0;k<16;k++){
+    const xx=x+radius*cos(k*PI/8),yy=y+radius*sin(k*PI/8);
+    if(clear(xx,yy)){x=xx;y=yy;break search}
+   }
+  }
  }
  tags.push({x,y,a,b});
  fx.fillStyle='#09131ef2';fx.strokeStyle=color;fx.lineWidth=record?1.6:1;
@@ -902,11 +921,11 @@ function drawMarkers(){
 }
 function mode(useGrid){
  placeMode(false);$("battleTools").hidden=useGrid;$("newMark").hidden=!coordinator||live||!!preview;
- grid=useGrid;wrap.hidden=grid;$('board').hidden=!grid;
+ $('cityKey').hidden=useGrid;wrap.classList.toggle('timed',!!preview||live);grid=useGrid;wrap.hidden=grid;$('board').hidden=!grid;
  $('gridBtn').setAttribute('aria-pressed',grid);$('sceneBtn').setAttribute('aria-pressed',!grid);
  if(grid)stop();
  $('preview').hidden=grid||live;
- $('instructions').textContent=grid?gridText:preview?'Local rehearsal · 4× speed · Rally fill skipped. Drag the slider to replay.':(coordinator&&!live?'Drag labels or markers to move. Tap a city to edit. ':'Tap a city for details. ')+'Drag terrain to rotate. '+(live?'Timers show launch, then current stage.':'');
+ $('instructions').textContent=grid?gridText:preview?'Local rehearsal · 4× speed · Rally fill skipped. Drag the slider to replay.':(coordinator&&!live?'Drag cities or markers to move. Tap a city to edit. ':'Tap a city for details. ')+'Drag terrain to rotate. '+(live?'Timers show launch, then current stage.':'');
  dirty=true
 }
 let gridText='';
@@ -918,13 +937,22 @@ function refresh(){
   const [row,col]=p.tile.split(',').map(Number),pin=document.createElement('button');
   pin.style.setProperty('--flag',p.team==='A'?'#86d7ff':color(p.team));pin.className='pin'+(p.id===mine?' mine':'');pin.dataset.id=p.id;pin.dataset.name=p.name;pin.style.setProperty('--team',color(p.team));
   const order=seq.entries.filter(e=>!e.defender).findIndex(e=>e.id===p.id);
-  if(order>=0){const badge=document.createElement('i');badge.className='launchOrder';badge.textContent=order+1;badge.title='Launch order';pin.append(badge)}
-  const title=document.createElement('b'),clock=document.createElement('span');
-  title.textContent=p.name.slice(0,14);pin.append(title,clock);$('pins').append(pin);
+  const badge=document.createElement('i'),clock=document.createElement('span');
+  badge.className='launchOrder';badge.textContent=order>=0?order+1:initials(p);
+  pin.append(badge,clock);$('pins').append(pin);
+  const key=document.createElement('button'),name=document.createElement('b'),time=document.createElement('small');
+  key.style.setProperty('--team',p.team==='A'?'#86d7ff':color(p.team));
+  name.textContent=p.name;time.textContent=timeLabel(p);key.dataset.id=p.id;
+  key.append(badge.cloneNode(true),name,time);
+  key.onclick=()=>openPlayer(p);
+  for(const el of [pin,key]){
+   el.onpointerenter=el.onfocus=()=>hover=p.id;
+   el.onpointerleave=el.onblur=()=>hover=null
+  }
   pin.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openPlayer(p)}};
-  pin.onpointerenter=()=>hover=p.id;pin.onpointerleave=()=>hover=null;
-  return {...p,title,x:(col-6.5)*2,z:(row-6.5)*2,color:p.team==='A'?'#75ceff':color(p.team),pin,clock}
+  return {...p,key,order:order<0?Infinity:order,x:(col-6.5)*2,z:(row-6.5)*2,color:p.team==='A'?'#75ceff':color(p.team),pin,clock}
  });
+ $('cityKey').replaceChildren(...[...plan.rows].sort((a,b)=>a.order-b.order).map(r=>r.key));
  mode(grid)
 }
 function stop(){preview=null;$('rehearse').hidden=true;$('preview').textContent='▷ Preview rallies';modeText()}
@@ -955,9 +983,12 @@ function paint(ms){
  const s=preview?.s||seq,t=preview?.t??now(),active=preview||live;
  let held='';
  for(const r of plan.rows){
-  const short=zoom<.9||((w<460||plan.rows.length>10)&&zoom<1.2);
-  const name=short?initials(r):r.name.slice(0,14);
-  if(r.title.textContent!==name)r.title.textContent=name;
+  r.pin.classList.toggle('lit',r.id===hover);r.key.classList.toggle('lit',r.id===hover);
+  const [tx,ty]=point(r.x,r.z);
+  tags.push({x:tx,y:ty-u*.72,a:u*2.12,b:u*2.98});
+  if(hover===r.id){
+   fx.beginPath();fx.ellipse(tx,ty,u*1.15,u*.86,0,0,2*PI);fx.strokeStyle='#fff';fx.lineWidth=2;fx.stroke()
+  }
   const e=s.entries.find(e=>e.id===r.id);
   let state=null,caption=timeLabel(r),ink='#fff',desc='March '+caption;
   if(e&&active){
@@ -978,7 +1009,7 @@ function paint(ms){
    fx.beginPath();fx.ellipse(X,Y,u*1.05,u*.84,0,-PI/2,-PI/2+2*PI*clamp(fraction,0,1));fx.strokeStyle=ink;fx.lineWidth=w>500?3:2;fx.stroke();
   }
   if(r.clock.textContent!==caption||r.desc!==desc){
-   r.clock.textContent=caption;r.desc=desc;r.clock.style.color=ink;r.pin.dataset.tip=r.name+' · Team '+r.team+' · '+desc+' · '+posLabel(r.tile);r.pin.setAttribute('aria-label',r.pin.dataset.tip);
+   r.clock.textContent=caption;r.desc=desc;r.clock.style.color=ink;r.pin.setAttribute('aria-label',r.name+' · Team '+r.team+' · '+desc+' · '+posLabel(r.tile));
   }
  }
  for(const [key,[x,z]] of Object.entries(objectives)){
@@ -987,22 +1018,30 @@ function paint(ms){
  }
  for(const r of [...plan.rows].sort((a,b)=>point(a.x,a.z)[1]-point(b.x,b.z)[1])){
   const [X,Y]=point(r.x,r.z),a=r.pin.offsetWidth,b=r.pin.offsetHeight;
-  const lateral=abs(X-cx)>u*4;
-  let x=clamp(X+(lateral?Math.sign(X-cx)*(a/2+u*1.15):0),a/2+4,w-a/2-4),
-      y=clamp(Y+(lateral?-u*.6:Y>cy?u*.95+b/2:-u*1.35-b/2),b/2+4,h-b/2-4);
-  const reserved=[...tags,{x:cx,y:cy-u,a:u*3,b:u*3},{x:w-30,y:30,a:46,b:46},{x:w-28,y:h-63,a:42,b:114}];
+  const reserved=[...tags,{x:cx,y:cy-u,a:u*6.4,b:u*6.5},{x:w-30,y:30,a:46,b:46},{x:w-28,y:h-63,a:42,b:114}];
   if(preview)reserved.push({x:w/2,y:h-30,a:w,b:60});
-  const overlaps=(xx,yy)=>reserved.some(q=>abs(xx-q.x)<(a+q.a)/2+3&&abs(yy-q.y)<(b+q.b)/2+3);
-  if(overlaps(x,y)){
-   let best=Infinity;
-   for(let j=-5;j<=5;j++)for(let i=-4;i<=4;i++){
-    let xx=x+i*(a+4),yy=y+j*(b+4),score=hypot(xx-x,yy-y)+(yy<y?3:0);
-    if(score<best&&xx>a/2&&xx<w-a/2&&yy>b/2&&yy<h-b/2&&!overlaps(xx,yy)){best=score;r.xx=xx;r.yy=yy}
+  // Search outward from the city, keeping the whole badge clear of every player.
+  const dir=Math.atan2(Y-cy,X-cx);
+  let x,y,best=Infinity;
+  for(let ring=0;ring<13;ring++){
+   const radius=1.15*u+min(a,b)/2+ring*max(6,b*.42);
+   if(radius>best)break;
+   for(let step=-12;step<12;step++){
+    const theta=dir+step*PI/12;
+    const xx=clamp(X+radius*cos(theta),a/2+3,w-a/2-3),yy=clamp(Y-.7*u+radius*sin(theta),b/2+3,h-b/2-3);
+    const score=radius+abs(step)*3;
+    if(score>=best||reserved.some(q=>abs(xx-q.x)<(a+q.a)/2+2&&abs(yy-q.y)<(b+q.b)/2+2))continue;
+    best=score;x=xx;y=yy
    }
-   if(best<Infinity){x=r.xx;y=r.yy}
   }
+  r.pin.style.visibility=x==null?'hidden':'visible';
+  const keyTime=r.key.querySelector('small'),shown=active?r.clock.textContent:timeLabel(r);
+  if(keyTime.textContent!==shown)keyTime.textContent=shown;
+  if(x==null)continue;
   tags.push({x,y,a,b});
-  line([[X,Y-u*.5],[x,y]],'#0c182b',3,fx);line([[X,Y-u*.5],[x,y]],r.color,1.4,fx);
+  const dx=x-X,dy=y-Y+u*.7,d=max(1,hypot(dx,dy));
+  const stem=[[X+dx*u*.83/d,Y-u*.7+dy*u*.83/d],[x,y]];
+  line(stem,'#0c182b',3,fx);line(stem,r.color,1.4,fx);
   r.pin.style.left=x+'px';r.pin.style.top=y+'px';
  }
  drawMarkers();

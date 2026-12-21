@@ -76,9 +76,15 @@ await c.waitForSelector('.pin');await c.screenshot({path:'shots/terrain.png',ful
 await l.locator('#terrain').screenshot({path:'shots/terrain-phone.png'});
 assert.equal(await c.innerText('.pin[data-name="John"] .launchOrder'),'1');
 assert.equal(await c.innerText('.pin[data-name="TheKing"] .launchOrder'),'4');
-assert.equal(await l.innerText('.pin[data-name="John"] b'),'JO');
+for(const p of [c,l]){
+ assert.equal(await p.locator('.pin b').count(),0);
+ assert.deepEqual(await p.locator('#cityKey b').allTextContents(),lineup.map(r=>r[0]));
+ assert.equal(await p.locator('.pin:visible').count(),4);
+}
+await c.locator('#cityKey button').first().hover();await c.waitForSelector('.pin[data-name="John"].lit');
+await c.mouse.move(8,8);
 await click(l,'#closer');await click(l,'#closer');await l.waitForTimeout(250);
-assert.equal(await l.innerText('.pin[data-name="John"] b'),'John');await click(l,'#centerMap');
+assert.equal(await l.locator('.pin:visible').count(),4);await click(l,'#centerMap');
 await click(c,'#ghosts');await click(c,'#ghosts');
 await click(c,'#newMark');await c.locator('#routes').click({position:{x:440,y:154}});
 await c.fill('#markText','Defense · 60/20/20');await click(c,'#markSave');
@@ -104,7 +110,7 @@ console.log('Marker sync, edits, dragging, deletion, launch order and zoom passe
 const north=()=>c.locator('#north').evaluate(el=>el.style.transform);
 const before=await north();await dragField({...field,width:160,height:140},.5,.16);assert.notEqual(await north(),before);
 await click(c,'#closer');await click(c,'#centerMap');await c.waitForTimeout(200);assert.equal(await north(),before);
-const brian=c.locator('.pin').filter({hasText:'Brian'});
+const brian=c.locator('.pin[data-name="Brian"]');
 const pinId=await brian.getAttribute('data-id');
 await dragField(await brian.boundingBox(),.75,.74);assert.notEqual(data.players[pinId].tile,'6,3');
 assert.equal(data.players[pinId].marchMs,30000);
@@ -114,7 +120,7 @@ assert.equal(data.players[pinId].tile,'6,3');
 await click(l,'.pin');await l.waitForSelector('#detailStage',{state:'attached'});assert.equal(await l.locator('#save').count(),0);await l.keyboard.press('Escape');
 console.log('Terrain, preview, rotation, drag and read-only checks passed');
 await click(c,'#go');await tick(0);await checkTiles(['0:10','0:15','0:18','0:20']);
-await c.screenshot({path:'shots/launch.png',fullPage:true});
+await l.locator('#terrain').screenshot({path:'shots/phone-count.png'});await c.screenshot({path:'shots/launch.png',fullPage:true});
 await tick(10000);await checkTiles(['GO!','0:05','0:08','0:10']);
 await tick(15000);await checkTiles(['4:55','GO!','0:03','0:05']);
 await tick(18000);await checkTiles(['4:52','4:57','GO!','0:02']);
