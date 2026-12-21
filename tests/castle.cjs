@@ -68,6 +68,7 @@ for(const [name,seconds,team,tile] of lineup){
 async function checkTiles(labels){
  for(const p of [c,l])for(const [i,[,,,tile]] of lineup.entries())
   {
+   assert.equal(await p.locator('.glabel').filter({hasText:lineup[i][0]}).locator('.gtime').textContent(),labels[i]);
    assert.equal(await p.locator('[data-tile="'+tile+'"] span').textContent(),labels[i]);
    assert.equal(await p.locator('.pin[data-name="'+lineup[i][0]+'"]').locator('span').innerText(),labels[i])
   }
@@ -121,7 +122,16 @@ await click(l,'.pin');await l.waitForSelector('#detailStage',{state:'attached'})
 console.log('Terrain, preview, rotation, drag and read-only checks passed');
 await click(c,'#go');await tick(0);await checkTiles(['0:10','0:15','0:18','0:20']);
 await l.locator('#terrain').screenshot({path:'shots/phone-count.png'});await c.screenshot({path:'shots/launch.png',fullPage:true});
+await click(l,'button[data-tab="timeline"]');
+const timer=l.locator('.gtime').first(),name=l.locator('.gname').first();
+const left=await timer.boundingBox();assert(left.x+left.width<=(await name.boundingBox()).x);
+await l.locator('.scroller').evaluate(el=>el.scrollLeft=165);
+await l.waitForTimeout(100);assert.equal((await timer.boundingBox()).x,left.x);
+await l.locator('.scroller').evaluate(el=>el.scrollLeft=0);
+await l.locator('#timeline').screenshot({path:'shots/timer-phone.png'});
+await click(l,'button[data-tab="castle"]');
 await tick(10000);await checkTiles(['GO!','0:05','0:08','0:10']);
+await c.locator('#timeline').screenshot({path:'shots/timer-go.png'});
 await tick(15000);await checkTiles(['4:55','GO!','0:03','0:05']);
 await tick(18000);await checkTiles(['4:52','4:57','GO!','0:02']);
 await tick(20000);await checkTiles(['4:50','4:55','4:58','GO!']);

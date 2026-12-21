@@ -45,7 +45,7 @@ nav button{flex:1;background:none;border:0;padding:8px 18px;color:var(--muted);m
  #session[data-tab=castle] .layout{grid-template-columns:minmax(0,49fr) minmax(0,51fr)}
  #session[data-tab=castle] #terrain{position:sticky;top:12px;max-width:777px;width:100%;margin:0 auto}
  #session[data-tab=castle] #overview{container-type:inline-size}
- #session[data-tab=castle] .chart{min-width:0;--label:clamp(116px,21cqw,150px)}
+ #session[data-tab=castle] .chart{min-width:0;--label:clamp(175px,31cqw,224px);--digits:clamp(78px,14cqw,96px);--size:clamp(24px,4.6cqw,31px)}
  #session[data-tab=castle] .scroller{max-height:60vh}
  #session[data-tab=castle] .strip{grid-template-columns:repeat(2,minmax(0,1fr))}
  #session[data-tab=castle] .summary{padding:10px}
@@ -80,7 +80,7 @@ nav button{flex:1;background:none;border:0;padding:8px 18px;color:var(--muted);m
 .strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:16px 0}
 .summary{border:1px solid var(--border);border-top:2px solid var(--team);border-radius:9px;background:#101722;padding:12px}.summary b{color:var(--team)}
 .scroller{overflow-x:auto;max-width:100%;overscroll-behavior-x:contain;margin-top:17px;padding-bottom:12px;scrollbar-width:thin}
-.chart{position:relative;min-width:770px;--label:165px}.gline{display:grid;grid-template-columns:var(--label) 1fr;align-items:center;border-top:1px solid var(--border);min-height:54px}
+.chart{position:relative;min-width:770px;--label:230px;--digits:100px;--size:32px}.gline{display:grid;grid-template-columns:var(--label) 1fr;align-items:center;border-top:1px solid var(--border);min-height:54px}
 .glabel{position:sticky;left:0;background:var(--bg2);z-index:5;padding:7px 6px 7px 0;min-width:0;align-self:stretch}.glabel small{display:block;font-size:12px}
 .track{position:relative;height:28px;background:#101622;border-radius:5px;overflow:hidden}
 .seg{position:absolute;top:0;bottom:0;min-height:0;padding:0;border-radius:0;border:none;overflow:hidden;background:var(--sc);color:#080e18;font-size:12px;font-weight:700}
@@ -96,7 +96,7 @@ dialog{margin:auto;background:var(--bg2);color:inherit;width:min(440px,95%);max-
 dialog .row label{flex:1}.err{color:#ff9898}#flash{position:sticky;top:6px;z-index:10;background:#21354c;border-radius:10px;padding:12px;margin:8px 0}
 [hidden],:empty#tip,:empty#toast,:empty#flash,:empty#notice,:empty#personal,:empty#actions,:empty#warning{display:none!important}
 @media(max-width:960px){.layout{grid-template-columns:1fr}#side{grid-template-columns:1fr 1fr;align-items:start}.layout #terrain{width:100%;max-width:777px;margin:auto}#session[data-tab=castle] #timeline{display:none}}
-@media(max-width:720px){.wrap{width:calc(100% - 24px)}header .wrap{min-height:54px;padding:9px 0}.brand{font-size:17px}.emblem{width:29px;height:32px}#session{margin-top:10px}#side{grid-template-columns:1fr}.panel{padding:12px}#lobby{padding:18px;margin-top:4vh}nav{width:100%}nav button{padding:8px 6px;font-size:13px;gap:4px}#board{gap:1px;margin-top:10px}#command{margin:10px 0;gap:10px}#command>.tools{width:100%;justify-content:space-between}#actions .go{flex:1}#roomTools{width:100%;justify-content:space-between;gap:6px}#roomTools button{font-size:13px;min-height:34px;padding:6px 9px}.tools{gap:6px}h2{font-size:17px}.strip{grid-template-columns:1fr 1fr;gap:6px}.summary{padding:9px;font-size:13px}.summary .row{display:block}.summary .sub{font-size:12px}.chart{--label:119px;min-width:660px}.glabel{font-size:13px}.glabel small{font-size:11px}#timeline{margin-top:8px}.key{font-size:12px;gap:6px 10px}.mobileHide{display:none}.tile.taken{border-radius:3px}.listrow .row{flex-wrap:wrap}#identity{max-width:155px}#lobby h1{font-size:23px}}
+@media(max-width:720px){.wrap{width:calc(100% - 24px)}header .wrap{min-height:54px;padding:9px 0}.brand{font-size:17px}.emblem{width:29px;height:32px}#session{margin-top:10px}#side{grid-template-columns:1fr}.panel{padding:12px}#lobby{padding:18px;margin-top:4vh}nav{width:100%}nav button{padding:8px 6px;font-size:13px;gap:4px}#board{gap:1px;margin-top:10px}#command{margin:10px 0;gap:10px}#command>.tools{width:100%;justify-content:space-between}#actions .go{flex:1}#roomTools{width:100%;justify-content:space-between;gap:6px}#roomTools button{font-size:13px;min-height:34px;padding:6px 9px}.tools{gap:6px}h2{font-size:17px}.strip{grid-template-columns:1fr 1fr;gap:6px}.summary{padding:9px;font-size:13px}.summary .row{display:block}.summary .sub{font-size:12px}.chart{--label:164px;--digits:76px;--size:24px;min-width:660px}.glabel{font-size:13px}.glabel small{font-size:11px}#timeline{margin-top:8px}.key{font-size:12px;gap:6px 10px}.mobileHide{display:none}.tile.taken{border-radius:3px}.listrow .row{flex-wrap:wrap}#identity{max-width:155px}#lobby h1{font-size:23px}}
 #mapmode{display:flex;gap:5px;align-items:center;margin:12px 0}
 #mapmode button,#rehearse button{font-size:13px;min-height:35px;padding:6px 11px}
 #mapmode [aria-pressed=true]{background:#30476b;color:white;border-color:#6383b2}
@@ -144,6 +144,14 @@ dialog .row label{flex:1}.err{color:#ff9898}#flash{position:sticky;top:6px;z-ind
 #pins .pin span{display:none}
 #field.timed .pin span{display:inline;margin:0 4px;font-size:12px}
 @media(max-width:540px){#cityKey{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#cityKey small{margin-left:auto}#pins .pin .launchOrder{width:15px;height:15px;font-size:10px}#field.timed .pin span{font-size:11px;margin:0 2px}}
+
+.glabel{display:grid;grid-template-columns:var(--digits) minmax(0,1fr);align-items:center;gap:9px;padding:7px 8px 7px 0}
+.gtime{color:var(--sc,#c8dcf7);background:color-mix(in srgb,currentColor 9%,#0b101a);border:1px solid color-mix(in srgb,currentColor 42%,transparent);border-radius:9px;font-size:var(--size);line-height:1.5;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.04em;text-align:center;white-space:nowrap}
+.gtime.long{font-size:calc(var(--size)*.78)}
+.gtime.urgent{background:#ffcf69;color:#281a00}
+.gtime.goNow{background:#67f9be;color:#04291e}
+.gname{min-width:0;line-height:1.35}.gname small{margin-top:2px;font-weight:650}
+@media(max-width:720px){.glabel{gap:6px;padding-right:5px}.gname small{font-size:11px}}
 </style></head><body>
 <header><div class="wrap row"><div class="brand"><svg class="emblem" viewBox="0 0 40 44"><path d="M3 6 20 2l17 4v16q0 11-17 20Q3 33 3 22Z" fill="#1b335c"/><path fill="currentColor" stroke="none" d="M9 12h5v4h4v-4h4v4h4v-4h5v8l-3 2v8l-6 4v-7a2 2 0 1 0-4 0v7l-6-4v-8l-3-2Z"/></svg>Rally Coordinator <span class="badge">V2</span></div>
 <div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
@@ -580,7 +588,9 @@ function timeline(){
   let group=rows.filter(r=>r.e.team===t);if(!group.length)continue;
   chart+='<div class="teamHeader" style="--team:'+color(t)+'"><span>Team '+t+'</span></div>';
   for(const {e,bars} of group){
-   chart+='<div class="gline"><div class="glabel"><b class="clip">'+esc(room.players[e.id].name)+'</b><small>'+(e.defender?'Garrison':rel(s,e.launchAt))+'</small><small class="stage" id="g-'+e.id+'"></small></div><div class="track">'+bars.map(seg).join('')+'</div></div>'
+   const name=esc(room.players[e.id].name),planned=e.defender?'Garrison':rel(s,e.launchAt);
+   const initial=live?'…':formatMs(e.launchAt-s.startedAt);
+   chart+='<div class="gline"><div class="glabel" title="'+name+' · '+planned+'"><div class="gtime'+(initial.length>4?' long':'')+'" id="timer-'+e.id+'" role="timer" aria-label="'+name+'">'+initial+'</div><div class="gname"><b class="clip">'+name+'</b><small class="stage" id="g-'+e.id+'" style="--sc:#bed1ea">'+(live?'':'After GO')+'</small></div></div><div class="track">'+bars.map(seg).join('')+'</div></div>'
   }
  }
  $('timeline').innerHTML='<div class="row"><h2>Stage timeline</h2><span class="sub">T+0:00 = GO</span></div>'+(rows.length?'<div class="strip">'+summary+'</div><div class="key">'+Object.entries(stages).filter(([k])=>k!=='home').map(([,v])=>'<span><i class="dot" style="--team:'+v[1]+'"></i>'+v[0]+'</span>').join('')+'</div><div class="scroller"><div class="chart">'+chart+'<div id="rail"><div id="now" data-span="'+span+'" '+(live?'':'hidden')+'></div></div></div></div><small>Tap any segment for timing. Gold shows a potential hold until confirmed. Backups sit out.</small>':'<p class="muted">Add timed leaders to see their launch windows.</p>');
@@ -641,10 +651,18 @@ function tick(){
   const b=states[i],col=stages[b.key][1],p=room.players[e.id];
   if(b.key==='hold')held.push(e.team);
   if(e.team==='A'&&b.key==='back'&&!cleared&&!relieved)possible.push(e);
-  ink($('g-'+e.id),status(b),col);ink($('l-'+e.id),status(b),col);
+  ink($('l-'+e.id),status(b),col);
   const until=e.launchAt-t,waiting=!e.defender&&until>0,launching=!e.defender&&until<=0&&until>-1000;
   const tileStatus=waiting?'Launch in '+formatMs(until):launching?'LAUNCH NOW':status(b);
   const tileColor=waiting?(until<=3000?'#ffbd59':color(e.team)):launching?'#60ffb8':col;
+  const timer=$('timer-'+e.id);
+  const digits=waiting?formatMs(until):launching?'GO!':Number.isFinite(b.left)?formatMs(b.left):b.key==='home'?'Home':'Hold';
+  const accent=waiting?(until<=3000?'#ffcf69':'#a9ceff'):launching?'#67f9be':b.key==='fill'?'#ff8383':col;
+  ink(timer,digits,accent);
+  timer.classList.toggle('urgent',waiting&&until<=3000);
+  timer.classList.toggle('goNow',launching);
+  timer.classList.toggle('long',digits.length>4);
+  ink($('g-'+e.id),waiting?'Launch in':launching?'Launch now':stages[b.key][0],accent);
   if($('detailStage')?.dataset.player===e.id)ink($('detailStage'),tileStatus,tileColor);
   const bar=$('bar-'+e.id);bar.style.setProperty('--sc',col);bar.style.width=(b.progress*100)+'%';
   const tile=$('tile-'+e.id);
@@ -654,7 +672,7 @@ function tick(){
    tile.querySelector('i').hidden=false;
    const label=tile.querySelector('span');
    label.style.color=waiting||launching?tileColor:'';
-   label.textContent=waiting?formatMs(until):launching?'GO!':Number.isFinite(b.left)?formatMs(b.left):b.key==='home'?'Home':'Hold';
+   label.textContent=digits;
    tile.dataset.tip=p.name+' · '+tileStatus+' · March '+timeLabel(p);tile.setAttribute('aria-label',tile.dataset.tip)
   }
   if(!coordinator&&e.id===mine){
