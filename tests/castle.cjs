@@ -1,0 +1,222 @@
+const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:assert/strict');
+const source=fs.readFileSync('v2/index.html','utf8');
+fs.mkdirSync('shots',{recursive:true});
+let browser;
+(async()=>{
+browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+const errors=[],pages=[];
+const stub=`
+let cached=null;
+const snapshot=v=>({val:()=>v});
+function mock(path){
+ return {child:k=>mock(path+'/'+k),onDisconnect:()=>({remove:async()=>{}}),
+ set:value=>window.send({op:'set',path,value}),remove:()=>window.send({op:'remove',path}),
+ once:async()=>snapshot(await window.send({op:'get',path})),
+ on:(type,cb)=>{
+ if(path.startsWith('.info')){cb(snapshot(path.includes('Offset')?window.zone:true));return}
+ window.roomWatch=cb;window.send({op:'get',path}).then(v=>{cached=v;cb(snapshot(cached))})
+ },
+ transaction:async fn=>{
+ for(let i=0;i<10;i++){
+ const state=await window.send({op:'read',path});
+ const value=fn(state.value);let ok=await window.send({op:'update',path,value,rev:state.rev});if(ok)return {committed:true}
+ } throw Error('conflict')
+ }
+ }
+}
+window.firebase={initializeApp:()=>({database:()=>({ref:mock})}),database:{ServerValue:{TIMESTAMP:123}}};
+`;
+let data=null,rev=0,shared=2000000000000;
+async function publish(){
+ await Promise.all(pages.map(p=>p.evaluate(d=>{if(window.roomWatch){cached=d;window.roomWatch(snapshot(d))}},data)))
+}
+async function create(width,zone){
+ const ctx=await browser.newContext({viewport:{width,height:width===390?844:980},deviceScaleFactor:1});
+ const p=await ctx.newPage();pages.push(p);p.setDefaultTimeout(6500);
+ p.on('pageerror',e=>{errors.push(e);console.log(e.message,e.stack?.slice(0,350))});
+ await p.addInitScript(({zone,shared})=>{window.zone=zone;window.fake=shared;Date.now=()=>window.fake-window.zone;navigator.vibrate=()=>{window.buzz=true}},{zone,shared});
+ await p.exposeFunction('send',async({op,path,value,rev:v})=>{
+ if(path.startsWith('v2rooms/')){assert.equal(op,'get');assert.equal(path,'v2rooms/OLD/leaders');return [{name:'Imported',marchMs:0,team:'A'}]}
+ assert(path.startsWith('v3rooms/TEST'));
+ if(op==='get')return data;
+ if(op==='read')return {value:data,rev};
+ if(op==='update'){if(v!==rev)return false;data=value}
+ else {data??={};data.members??={};let id=path.split('/').pop();if(op==='set')data.members[id]=value;else delete data.members[id]}
+ rev++;await publish();return true
+ });
+ await p.route('**/*',r=>{let url=r.request().url();
+ if(url.startsWith('https://preview.test/'))return r.fulfill({body:source,contentType:'text/html'});
+ if(url.includes('firebase-app-compat.min'))return r.fulfill({body:stub,contentType:'text/javascript'});
+ if(url.includes('firebase-database-compat.min'))return r.fulfill({body:'',contentType:'text/javascript'});
+ return r.abort()});
+ await p.goto('https://preview.test/?room=TEST');
+ return p
+}
+let c=await create(1440,2300),l=await create(390,-1700);
+const click=(p,s)=>p.locator(s).first().click();
+async function join(p,name,role){
+ await p.fill('#name',name);await p.selectOption('#role',role);await click(p,'#enter');await p.waitForSelector('#field')
+}
+await join(l,'Raven','viewer');await join(c,'MkULTRA','coordinator');
+const lineup=[['John',38,'A','8,3'],['MkUltra',33,'A','7,3'],['Brian',30,'A','6,3'],['TheKing',33,'B','10,6']];
+assert.equal(data.teams.B.arriveOffsetSecs,5);
+assert.equal(Object.keys(data.players).length,4);
+for(const [name,seconds,team,tile] of lineup){
+ const player=Object.values(data.players).find(p=>p.name===name);
+ assert.deepEqual([player.marchMs,player.team,player.tile],[seconds*1000,team,tile]);
+}
+async function checkTiles(labels){
+ for(const p of [c,l])for(const [i,[,,,tile]] of lineup.entries())
+  {
+   assert.equal(await p.locator('.glabel').filter({hasText:lineup[i][0]}).locator('.gtime').textContent(),labels[i]);
+   assert.equal(await p.locator('[data-tile="'+tile+'"] span').textContent(),labels[i]);
+   assert.equal(await p.locator('.pin[data-name="'+lineup[i][0]+'"]').locator('span').innerText(),labels[i])
+  }
+}
+await c.waitForSelector('.pin');await c.screenshot({path:'shots/terrain.png',fullPage:true});
+await l.locator('#terrain').screenshot({path:'shots/terrain-phone.png'});
+assert.equal(await c.innerText('.pin[data-name="John"] .launchOrder'),'1');
+assert.equal(await c.innerText('.pin[data-name="TheKing"] .launchOrder'),'4');
+for(const p of [c,l]){
+ assert.equal(await p.locator('.pin b').count(),0);
+ assert.deepEqual(await p.locator('#cityKey b').allTextContents(),lineup.map(r=>r[0]));
+ assert.equal(await p.locator('.pin:visible').count(),4);
+}
+await c.locator('#cityKey button').first().hover();await c.waitForSelector('.pin[data-name="John"].lit');
+await c.mouse.move(8,8);
+await click(l,'#closer');await click(l,'#closer');await l.waitForTimeout(250);
+assert.equal(await l.locator('.pin:visible').count(),4);await click(l,'#centerMap');
+await click(c,'#ghosts');await click(c,'#ghosts');
+await click(c,'#newMark');await c.locator('#routes').click({position:{x:440,y:154}});
+await c.fill('#markText','Defense · 60/20/20');await click(c,'#markSave');
+await l.waitForSelector('.mapNote');await click(l,'.mapNote');assert.equal(await l.locator('#markSave').count(),0);
+await l.keyboard.press('Escape');
+await click(c,'#preview');await click(c,'#pauseSim');
+await c.locator('#seek').evaluate(el=>{el.value=32000;el.dispatchEvent(new Event('input'))});
+await c.waitForTimeout(200);assert.equal(await c.innerText('#simTime'),'T+0:32');assert(!data.sequence);
+await c.locator('#terrain').screenshot({path:'shots/preview.png'});
+await click(c,'#preview');
+const field=await c.locator('#field').boundingBox();
+async function dragField(start,x,y){
+ await c.mouse.move(start.x+start.width/2,start.y+start.height/2);
+ await c.mouse.down();await c.mouse.move(field.x+field.width*x,field.y+field.height*y,{steps:6});await c.mouse.up();await c.waitForTimeout(180)
+}
+const oldX=Object.values(data.markers)[0].x;
+await dragField(await c.locator('.mapNote').boundingBox(),.74,.65);
+assert.notEqual(oldX,Object.values(data.markers)[0].x);
+await click(c,'.mapNote');await c.fill('#markText','New orders');await click(c,'#markSave');
+await l.waitForFunction(()=>document.querySelector('.mapNote')?.textContent.includes('New orders'));
+await click(c,'.mapNote');await click(c,'#markDelete');await l.waitForSelector('.mapNote',{state:'detached'});
+console.log('Marker sync, edits, dragging, deletion, launch order and zoom passed');
+const north=()=>c.locator('#north').evaluate(el=>el.style.transform);
+const before=await north();await dragField({...field,width:160,height:140},.5,.16);assert.notEqual(await north(),before);
+await click(c,'#closer');await click(c,'#centerMap');await c.waitForTimeout(200);assert.equal(await north(),before);
+const brian=c.locator('.pin[data-name="Brian"]');
+const pinId=await brian.getAttribute('data-id');
+await dragField(await brian.boundingBox(),.75,.74);assert.notEqual(data.players[pinId].tile,'6,3');
+assert.equal(data.players[pinId].marchMs,30000);
+const a=.74,dx=-7,dz=-1;
+await dragField(await brian.boundingBox(),.5+(dx*Math.cos(a)-dz*Math.sin(a))/29,.53+(dz*Math.cos(a)+dx*Math.sin(a))*Math.sin(.8)/29);
+assert.equal(data.players[pinId].tile,'6,3');
+await click(l,'.pin');await l.waitForSelector('#detailStage',{state:'attached'});assert.equal(await l.locator('#save').count(),0);await l.keyboard.press('Escape');
+console.log('Terrain, preview, rotation, drag and read-only checks passed');
+await click(c,'#go');await tick(0);await checkTiles(['0:10','0:15','0:18','0:20']);
+await l.locator('#terrain').screenshot({path:'shots/phone-count.png'});await c.screenshot({path:'shots/launch.png',fullPage:true});
+await click(l,'button[data-tab="timeline"]');
+const timer=l.locator('.gtime').first(),name=l.locator('.gname').first();
+const left=await timer.boundingBox();assert(left.x+left.width<=(await name.boundingBox()).x);
+await l.locator('.scroller').evaluate(el=>el.scrollLeft=165);
+await l.waitForTimeout(100);assert.equal((await timer.boundingBox()).x,left.x);
+await l.locator('.scroller').evaluate(el=>el.scrollLeft=0);
+await l.locator('#timeline').screenshot({path:'shots/timer-phone.png'});
+await click(l,'button[data-tab="castle"]');
+await tick(10000);await checkTiles(['GO!','0:05','0:08','0:10']);
+await c.locator('#timeline').screenshot({path:'shots/timer-go.png'});
+await tick(15000);await checkTiles(['4:55','GO!','0:03','0:05']);
+await tick(18000);await checkTiles(['4:52','4:57','GO!','0:02']);
+await tick(20000);await checkTiles(['4:50','4:55','4:58','GO!']);
+await click(c,'#abort');await tick(0);
+await click(c,'#gridBtn');await click(l,'#gridBtn');
+for(const [,,,tile] of lineup){
+ await click(c,'[data-tile="'+tile+'"]');await click(c,'#remove');await click(c,'#remove');
+ await c.locator('#modal').waitFor({state:'hidden'})
+}
+for(let i=6;i<=12;i++){await click(c,'[aria-label="Increase B"]');await l.waitForFunction(n=>room.teams.B.arriveOffsetSecs===n,i)}
+console.log('Default roster and four launch countdowns passed');
+async function add(name,t,team,tile){
+ await click(c,tile?'[data-tile="'+tile+'"]':'#add');await c.fill('#pname',name);await c.fill('#march',t);await c.selectOption('#pteam',team);await click(c,'#save');await c.locator('#modal').waitFor({state:'hidden'})
+}
+for(let a of [['MkULTRA','0:28','A','2,5'],['Raven','0:32','A','4,2'],['Atlas','0:30','A','11,3'],['Nova','0:35','A','9,11'],['Orion','0:40','B','6,12']])await add(...a);
+let ps=Object.keys(data.players),id=name=>ps.find(i=>data.players[i].name===name);
+await l.selectOption('#identity',id('Raven'));
+assert.equal(await c.locator('.tile').count(),160);assert.equal(await c.locator('.turret').count(),4);assert.equal(await l.locator('#add').count(),0);
+let entries=()=>l.evaluate(()=>seq.entries);
+let orig=await entries();
+await c.locator('.person[data-id="'+id('Atlas')+'"]').dragTo(c.locator('[data-tile="11,6"]'));
+await l.waitForSelector('[data-tile="11,6"].taken');assert.deepEqual(await entries(),orig);
+let nova='.person[data-id="'+id('Nova')+'"]';
+async function update(t){await click(c,nova);await c.fill('#march',t);await click(c,'#save');await c.locator('#modal').waitFor({state:'hidden'})}
+await update('0:21');assert.equal((await entries())[0].id,id('Raven'));await update('0:35');
+console.log('sync and placement ok');
+async function tick(delta){
+ await Promise.all(pages.map(p=>p.evaluate(t=>window.fake=t,shared+delta)));
+ await c.waitForTimeout(220)
+}
+async function size(p,width){await p.setViewportSize({width,height:width===390?844:980})}
+async function screens(mode){
+ for(const [width,label] of [[1440,'desktop'],[390,'mobile']]){
+ await size(c,width);
+ for(const tab of ['castle','timeline','list']){
+ await c.evaluate(()=>window.scrollTo(0,0));await c.waitForTimeout(80);
+ await click(c,'button[data-tab="'+tab+'"]');await c.evaluate(()=>window.scrollTo(0,0));
+ await c.waitForTimeout(110);
+ const dims=await c.evaluate(()=>[document.documentElement.scrollWidth,innerWidth,document.getElementById('board').offsetWidth]);
+ console.log(mode,label,tab,dims);assert(dims[0]<=width);
+ if(tab==='castle'&&width>960){
+   const map=await c.locator('#terrain').boundingBox(),timeline=await c.locator('#timeline').boundingBox();
+   assert(timeline.x>=map.x+map.width && Math.abs(map.y-timeline.y)<2);
+   assert(await c.locator('.scroller').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+ }
+ if(tab==='castle'&&width===390)assert(dims[2]>310&&dims[2]<=390);
+ await c.screenshot({path:'shots/'+label+'-'+mode+'-'+tab+'.png',fullPage:true})
+ }}
+ await c.evaluate(()=>window.scrollTo(0,0));await c.waitForTimeout(80);
+ await size(c,1440);await click(c,'button[data-tab="castle"]')
+}
+await click(c,'[aria-label="Increase B"]');await l.waitForFunction(()=>room.teams.B.arriveOffsetSecs===13);
+await click(c,'[aria-label="Decrease B"]');await l.waitForFunction(()=>room.teams.B.arriveOffsetSecs===12);
+await screens('planning');
+await click(c,'#go');await tick(40000);assert(await l.locator('#mine').innerText().then(x=>x.includes('RALLYING')));
+await screens('live');await click(c,'#abort');await click(c,'#skip');await tick(50000);await click(c,'#go');
+const s=data.sequence;assert.equal(s.startedAt,shared+50000);assert.equal(s.baseLaunchAt,s.startedAt+10000);assert.equal(s.fill,0);
+for(let [name,sec] of Object.entries({MkULTRA:7,Raven:3,Atlas:5,Nova:0,Orion:7})){
+ const e=s.entries.find(x=>x.id===id(name));assert.equal(e.launchAt-s.baseLaunchAt,sec*1000);assert.equal(e.launchAt+e.marchMs-s.baseLaunchAt,(e.team==='A'?35:47)*1000)
+}
+await tick(60000);assert(await l.evaluate(()=>window.buzz));await tick(66000);console.log('leader',await l.innerText('#mine'));await l.screenshot({path:'shots/leader.png',fullPage:true});
+await tick(96000);await click(c,'[data-clear="'+id('Raven')+'"]');await tick(97000);assert((await l.innerText('#mine')).includes('IN CASTLE'));
+await tick(108000);assert((await l.innerText('#mine')).includes('RETURNING'));assert((await l.textContent('#holder')).includes('Team B'));
+await tick(142000);await click(c,'#counter');await tick(188000);assert(data.sequence.isCounter);await click(c,'[data-clear="'+id('Nova')+'"]');await tick(189000);
+assert.equal(data.sequence.events[id('Orion')].stage,'back');assert((await l.innerText('#holder')).includes('Team A'));await click(c,'#abort');await tick(190000);
+assert(data.sequence.abortAt);assert.equal(await l.innerText('#phase'),'Planning');
+await click(c,'#import');await c.fill('#oldcode','OLD');await click(c,'#read');await c.waitForSelector('#go:disabled');assert((await l.innerText('#notice')).includes('Imported'));
+await click(c,'#moreTeam');await click(c,'#moreTeam');assert.equal(Object.keys(data.teams).length,4);
+await click(c,'#clear');await click(c,'#clearYes');await l.waitForSelector('.taken',{state:'detached'});
+const demo=await browser.newPage({viewport:{width:390,height:844}});
+demo.on('pageerror',err=>errors.push(err));
+await demo.goto(require('url').pathToFileURL(require('path').resolve('v2/index.html')).href);
+await click(demo,'#practice');await click(demo,'#go');await demo.waitForSelector('#abort');
+const oldPage=await browser.newPage();
+oldPage.on('pageerror',err=>errors.push(err));
+await oldPage.route('**/*',r=>{
+ const u=r.request().url();
+ if(u.startsWith('https://old.test/'))return r.fulfill({body:fs.readFileSync('index.html','utf8'),contentType:'text/html'});
+ if(u.includes('firebase-app-compat'))return r.fulfill({contentType:'text/javascript',body:`window.paths=[];window.firebase={initializeApp:()=>({database:()=>({ref:k=>{paths.push(k);return {on:(t,cb)=>cb({val:()=>({leaders:[{id:'a',name:'Test',marchMs:30000,team:'A'}]})}),set:async()=>{}}}})})}`});
+ return r.fulfill({contentType:'text/javascript',body:''})
+});
+await oldPage.goto('https://old.test/?room=TEST');
+await oldPage.evaluate(()=>{selectRole('viewer');joinRoom()});
+await oldPage.waitForFunction(()=>window.paths?.includes('v2rooms/TEST'),null,{timeout:4000});
+assert(await oldPage.evaluate(()=>paths.every(k=>k.startsWith('v2rooms/TEST'))));
+console.log('Sample and original v2rooms path passed');
+assert.equal(errors.length,0);console.log('Two contexts passed')
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>browser?.close())

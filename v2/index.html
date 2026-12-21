@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rally Coordinator · Castle View</title>
+<style>
+:root {
+  --bg:#0e1117; --bg2:#161b27; --bg3:#1c2333; --bg4:#242d3f;
+  --border:rgba(255,255,255,0.07); --border2:rgba(255,255,255,0.12);
+  --blue:#4f8ef7; --blue-dim:rgba(79,142,247,0.15); --blue-hover:#6aa0f9;
+  --red:#f05252; --red-dim:rgba(240,82,82,0.15);
+  --green:#31c48d; --green-dim:rgba(49,196,141,0.15);
+  --orange:#f59e0b; --orange-dim:rgba(245,158,11,0.15);
+  --text:#e2e8f0; --text-dim:#8892a4; --text-muted:#4a5568;
+  --radius:12px; --radius-sm:8px;
+  --sans:'Inter',system-ui,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+:root{--muted:#a4b1c6;--gold:#f3cb79;--ink:#09111e;color-scheme:dark}
+body{background:var(--bg);color:var(--text);font:14px/1.5 var(--sans);font-variant-numeric:tabular-nums}
+button,select,input{border:1px solid var(--border2);border-radius:8px;padding:10px 13px;background:var(--bg3);font:inherit;color:inherit;min-width:0}
+button,select{cursor:pointer}button{font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;min-height:40px}
+button:hover:not(:disabled){filter:brightness(1.23);border-color:#7890af}button:disabled{opacity:.5;cursor:default}
+input,select{width:100%;background:#0e1521;font-size:16px}label{display:block;font-size:14px;color:#ccd5e4}label input,label select{margin-top:5px}
+:focus-visible{outline:2px solid #8abaff;outline-offset:2px}.primary{background:#427feb;border-color:#5792fb;color:white}.danger{background:var(--red-dim);color:#ff9999}.go{background:#37d4a0;color:#061c1c;padding-inline:24px}.plain{border-color:transparent;background:none;color:var(--muted);padding:6px}
+svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+header{border-bottom:1px solid var(--border2);background:#111723}.wrap{width:min(1216px,96%);margin:auto}
+.flex,.row,.tools,nav{display:flex;align-items:center;gap:10px}.row{justify-content:space-between}.flex,.tools{flex-wrap:wrap}
+header .wrap{min-height:70px;flex-wrap:wrap;padding:12px 0}.brand{display:flex;align-items:center;gap:11px;font-size:19px;letter-spacing:-.5px;font-weight:750}
+.emblem{width:38px;height:40px;color:#8bb8ff}.tag,.badge{display:inline-flex;align-items:center;justify-content:center;border-radius:6px;font-weight:650;color:var(--team,#b3ccfc);background:color-mix(in srgb,currentColor 12%,transparent);padding:3px 8px;font-size:13px;white-space:nowrap}
+.sub,small{color:var(--muted);font-size:13px}.active{color:#6ee6bf}.warn{color:#ffca78}.muted{color:var(--muted)}
+h1,h2,h3{line-height:1.25;letter-spacing:-.4px}h1{font-size:26px}h2{font-size:18px}h3{font-size:15px}
+.panel,dialog{min-width:0;padding:18px;background:var(--bg2);border:1px solid var(--border2);border-radius:14px;box-shadow:0 4px 14px #0001}
+#lobby{max-width:448px;margin:7vh auto;padding:26px}#lobby p,dialog p{color:var(--muted);margin:10px 0;font-size:14px}
+.stack{display:grid;gap:15px}#lobby form{margin:22px 0 12px}.full{width:100%}#lobby .row{align-items:end}#lobby label{flex:1}
+#session{margin:19px 0 60px}#command{margin:13px 0;flex-wrap:wrap}
+nav{padding:4px;border-radius:10px;background:#090d14;gap:2px;border:1px solid var(--border)}
+nav button{flex:1;background:none;border:0;padding:8px 18px;color:var(--muted);min-height:36px}nav .selected{background:#25354f;color:#a7caff}
+#phase{font-size:15px;font-weight:650}.stage{color:var(--sc);font-weight:600}
+.layout{display:grid;gap:16px;align-items:start}
+#overview{min-width:0}
+@media(min-width:961px){
+ body:has(#session:not([hidden])[data-tab=castle]) .wrap{width:min(1552px,96%)}
+ #session[data-tab=castle] .layout{grid-template-columns:minmax(0,49fr) minmax(0,51fr)}
+ #session[data-tab=castle] #terrain{position:sticky;top:12px;max-width:777px;width:100%;margin:0 auto}
+ #session[data-tab=castle] #overview{container-type:inline-size}
+ #session[data-tab=castle] .chart{min-width:0;--label:clamp(175px,31cqw,224px);--digits:clamp(78px,14cqw,96px);--size:clamp(24px,4.6cqw,31px)}
+ #session[data-tab=castle] .scroller{max-height:60vh}
+ #session[data-tab=castle] .strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #session[data-tab=castle] .summary{padding:10px}
+ #session[data-tab=castle] .seg{font-size:11px}
+ #session[data-tab=castle] #side{margin-top:14px;align-items:start}
+ @container(min-width:675px){#session[data-tab=castle] #side{grid-template-columns:1fr 1.1fr}}
+}
+#board{display:grid;grid-template-columns:repeat(14,1fr);grid-template-rows:repeat(14,1fr);gap:3px;position:relative;aspect-ratio:1;margin:16px auto 0;width:100%;max-width:739px;isolation:isolate;container-type:inline-size}
+.tile{background:linear-gradient(145deg,#26334a,#1c283a);border:1px solid #44547054;position:relative;padding:0;min-height:0;border-radius:5px;display:flex;flex-direction:column;gap:0;line-height:1.15;align-items:center;justify-content:center;overflow:hidden}
+.tile.edge{background:#1a2231}.tile:not(.taken):not(:disabled):hover,.tile.over{background:#34558a;border-color:#83bbff}
+.tile:disabled{opacity:1}.tile.taken{background:color-mix(in srgb,var(--team) 29%,#0c1420);border-color:var(--team);color:#fff;font-size:14px}
+.tile.taken.mine{box-shadow:inset 0 0 0 2px white}.tile b,.tile span{position:relative;z-index:2}
+.tile span{font-size:11px;color:#eaf2ff}.boundary{position:absolute;inset:7.02%;border:1.6px solid #e66067bd;pointer-events:none;z-index:3;border-radius:7px}
+.castle{grid-area:5/5/11/11;background:radial-gradient(ellipse at 50% 60%,#254369,#101a31 80%);border:2px solid #be985b;border-radius:9px;position:relative;display:grid;place-items:center;overflow:hidden}
+.castle svg{width:100%;height:100%;position:absolute;inset:0;stroke:none}
+#holder{position:absolute;top:68%;font-size:clamp(10px,2.1cqw,16px);font-weight:700;color:#ffdf99;text-align:center;line-height:1.35;text-shadow:0 2px 6px black;max-width:75%}
+.turret{font-size:clamp(10px,2cqw,15px);border:1px solid #d6af6c99;color:#edce90;display:flex;align-items:center;justify-content:center;position:relative;background:#342d2a;border-radius:6px;z-index:1}
+.ring{position:absolute;inset:1px;border-radius:inherit;background:conic-gradient(var(--sc) var(--prog),#0003 0);pointer-events:none}.ring:before{content:'';position:absolute;inset:3px;border-radius:inherit;background:#152439}
+@container(max-width:401px){.tile span{display:none}.tile.taken{font-size:10px}.tile{border-radius:3px}.ring:before{inset:2px}.ring{inset:0}.tile.taken.live b{font-size:8px}.tile.taken.live span{display:block;font-size:8px;letter-spacing:-.4px}.tile.mine{outline:1px solid white}}
+@container(min-width:402px) and (max-width:540px){.tile.taken{font-size:11px}.tile span{font-size:9px}}
+.key{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;color:var(--muted);font-size:13px;margin-top:12px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:3px;background:var(--team);margin-right:6px}
+#side,.stackPanels{display:grid;gap:14px;min-width:0}.teamRow{display:flex;gap:10px;align-items:center;margin-top:10px}.teamRow .sub{flex:1;text-align:right}
+.stepper{display:flex;align-items:center;border:1px solid var(--border2);border-radius:7px;background:#101725;overflow:hidden}
+.stepper button{min-height:34px;width:35px;border:0;border-radius:0;padding:0;font-size:17px}.stepper b{min-width:55px;text-align:center}
+.mini{padding:6px 10px;min-height:34px;font-size:13px}.sectionLabel{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-weight:650;margin:16px 0 6px}
+.person{display:flex;align-items:center;width:100%;justify-content:start;min-height:52px;gap:9px;background:none;border:0;border-top:1px solid var(--border);border-radius:0;padding:7px 0;font-weight:500}
+.person[draggable=true]{cursor:grab}.person:hover{background:var(--bg3)}.person:disabled{opacity:1}.identity{text-align:left;flex:1;min-width:0}.identity b,.identity small,.clip{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.person .badge{width:31px;height:31px;padding:0}.person .tag{font-size:12px}.spacer{flex:1}
+#settings{border-top:1px solid var(--border2);margin-top:15px;padding-top:13px}#settings input{width:18px;height:18px;margin:0;accent-color:var(--orange)}
+#notice{background:#32261c;border:1px solid #6f5130;border-radius:9px;color:#ffd394;margin-bottom:14px;padding:9px 14px;font-size:13px}summary{cursor:pointer}
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:16px 0}
+.summary{border:1px solid var(--border);border-top:2px solid var(--team);border-radius:9px;background:#101722;padding:12px}.summary b{color:var(--team)}
+.scroller{overflow-x:auto;max-width:100%;overscroll-behavior-x:contain;margin-top:17px;padding-bottom:12px;scrollbar-width:thin}
+.chart{position:relative;min-width:770px;--label:230px;--digits:100px;--size:32px}.gline{display:grid;grid-template-columns:var(--label) 1fr;align-items:center;border-top:1px solid var(--border);min-height:54px}
+.glabel{position:sticky;left:0;background:var(--bg2);z-index:5;padding:7px 6px 7px 0;min-width:0;align-self:stretch}.glabel small{display:block;font-size:12px}
+.track{position:relative;height:28px;background:#101622;border-radius:5px;overflow:hidden}
+.seg{position:absolute;top:0;bottom:0;min-height:0;padding:0;border-radius:0;border:none;overflow:hidden;background:var(--sc);color:#080e18;font-size:12px;font-weight:700}
+.seg.past{opacity:.32}.seg.open{background:repeating-linear-gradient(125deg,#d7a63e,#d7a63e 7px,#ffd580 7px,#ffd580 13px)}
+.axis{margin-left:var(--label);display:flex;justify-content:space-between;color:var(--muted);font:12px monospace;padding-bottom:8px}
+#rail{position:absolute;inset:20px 0 0 var(--label);pointer-events:none}#now{position:absolute;top:0;bottom:0;width:2px;background:white;box-shadow:0 0 8px #ffffff90;z-index:3}
+.teamHeader{padding:10px 0;color:var(--team);font-weight:bold}.teamHeader span{position:sticky;left:0}
+#personal{border-color:#557ab3;margin-bottom:16px}.big{font-size:clamp(22px,3vw,36px);letter-spacing:-.8px;font-weight:750}
+.listrow{padding:15px 0;border-top:1px solid var(--border)}.progress{height:7px;border-radius:8px;background:#080f1a;margin-top:9px;overflow:hidden}.progress i{height:100%;display:block;background:var(--sc)}
+#toast,#tip{position:fixed;z-index:20;background:#273751;border:1px solid #6680a7;padding:10px 14px;box-shadow:0 4px 24px #0008;border-radius:10px;pointer-events:none;max-width:92vw}
+#toast{left:50%;bottom:26px;transform:translateX(-50%);width:max-content}#tip{font-size:13px;background:#090e18}
+dialog{margin:auto;background:var(--bg2);color:inherit;width:min(440px,95%);max-height:94dvh;padding:22px}dialog::backdrop{background:#050911be;backdrop-filter:blur(4px)}
+dialog .row label{flex:1}.err{color:#ff9898}#flash{position:sticky;top:6px;z-index:10;background:#21354c;border-radius:10px;padding:12px;margin:8px 0}
+[hidden],:empty#tip,:empty#toast,:empty#flash,:empty#notice,:empty#personal,:empty#actions,:empty#warning{display:none!important}
+@media(max-width:960px){.layout{grid-template-columns:1fr}#side{grid-template-columns:1fr 1fr;align-items:start}.layout #terrain{width:100%;max-width:777px;margin:auto}#session[data-tab=castle] #timeline{display:none}}
+@media(max-width:720px){.wrap{width:calc(100% - 24px)}header .wrap{min-height:54px;padding:9px 0}.brand{font-size:17px}.emblem{width:29px;height:32px}#session{margin-top:10px}#side{grid-template-columns:1fr}.panel{padding:12px}#lobby{padding:18px;margin-top:4vh}nav{width:100%}nav button{padding:8px 6px;font-size:13px;gap:4px}#board{gap:1px;margin-top:10px}#command{margin:10px 0;gap:10px}#command>.tools{width:100%;justify-content:space-between}#actions .go{flex:1}#roomTools{width:100%;justify-content:space-between;gap:6px}#roomTools button{font-size:13px;min-height:34px;padding:6px 9px}.tools{gap:6px}h2{font-size:17px}.strip{grid-template-columns:1fr 1fr;gap:6px}.summary{padding:9px;font-size:13px}.summary .row{display:block}.summary .sub{font-size:12px}.chart{--label:164px;--digits:76px;--size:24px;min-width:660px}.glabel{font-size:13px}.glabel small{font-size:11px}#timeline{margin-top:8px}.key{font-size:12px;gap:6px 10px}.mobileHide{display:none}.tile.taken{border-radius:3px}.listrow .row{flex-wrap:wrap}#identity{max-width:155px}#lobby h1{font-size:23px}}
+#mapmode{display:flex;gap:5px;align-items:center;margin:12px 0}
+#mapmode button,#rehearse button{font-size:13px;min-height:35px;padding:6px 11px}
+#mapmode [aria-pressed=true]{background:#30476b;color:white;border-color:#6383b2}
+#mapmode #preview{margin-left:auto;color:#ffda88;background:#28231c;border-color:#706041}
+#field{position:relative;aspect-ratio:1;overflow:hidden;border-radius:11px;background:#324d47;isolation:isolate}
+#field canvas,#pins{position:absolute;inset:0;width:100%;height:100%}
+#routes,.pin{touch-action:none;cursor:grab;user-select:none}
+#routes:active,.pin:active{cursor:grabbing}
+#pins{pointer-events:none}
+.pin{pointer-events:auto;position:absolute;transform:translate(-50%,-50%);padding:4px 7px;background:#0c1624f7;color:var(--team);border:1.5px solid var(--team);min-height:26px;font-size:13px;box-shadow:0 2px 5px #0005;white-space:nowrap;max-width:135px;overflow:hidden;text-overflow:ellipsis}
+.pin span{color:#fff;display:block;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.pin.mine{outline:2px solid white}.pin:hover,.pin:focus{background:#19304d;z-index:3}
+#bearing,#camera,#rehearse{position:absolute;background:#091421ed;border:1px solid #ffffff33;color:#ffdb8e;box-shadow:0 3px 12px #0003}
+#bearing{right:10px;top:10px;border-radius:50%;width:42px;height:42px;display:grid;place-items:center;text-align:center;pointer-events:none;font-size:11px;font-weight:bold}
+#camera{bottom:12px;right:10px;display:grid;border-radius:9px;overflow:hidden}
+#camera button{background:transparent;border:0;border-radius:0;min-height:34px;width:36px;padding:0;font-size:20px}
+#camera button:hover{background:#30476b}
+#rehearse{bottom:9px;left:8px;right:53px;display:flex;gap:7px;align-items:center;border-radius:9px;padding:5px;font-size:12px;font-weight:bold}
+#seek{width:0;flex:1;padding:0;accent-color:#ffd488}#simTime{min-width:64px}
+@media(max-width:720px){#mapmode button{font-size:12px;padding:5px 8px}.pin{font-size:11px;padding:2px 5px}.pin span{font-size:11px}}
+#pins .pin{display:block;color:var(--flag);line-height:1.24;font-size:clamp(11px,1vw,14px)}
+#pins .pin span{display:inline;margin-left:6px}
+#battleTools{display:flex;align-items:center;justify-content:space-between;margin-top:10px;gap:6px}
+#battleTools label{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted)}
+#ghosts{width:16px;height:16px;margin:0}
+.launchOrder{display:inline-grid;place-items:center;background:linear-gradient(#ffed93,#e49524);border:1px solid #fff3a4;border-radius:50%;color:#492a10;text-shadow:0 1px #ffdf86;font:bold 12px sans-serif;width:18px;height:18px;margin-right:5px}
+.mapNote{position:absolute;pointer-events:auto;touch-action:none;transform:translate(-50%,-50%);text-align:left;font-size:12px;padding:6px 9px;max-width:42%;box-shadow:0 2px 6px #19210060;cursor:grab}
+#pins .mapNote,#pins .mapNote:hover{background:#fff8eb;border:1px solid #895727;color:#3b2e21}
+.mapNote strong{font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:#955415}
+.mapNote div{max-width:160px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#field.placing #routes{cursor:crosshair}
+#field.placing:before{content:'Tap map to place marker';position:absolute;z-index:4;top:8px;left:8px;pointer-events:none;background:#102032;color:#ffdb85;padding:8px;border-radius:6px;font-size:12px}
+@media(max-width:520px){#mapmode button{padding:6px;font-size:11px}#pins .pin{padding:3px}.launchOrder{font-size:10px;width:14px;height:14px;margin-right:3px}#pins .pin span{margin-left:3px}}
+
+#cityKey{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+#cityKey:empty{display:none}
+#cityKey button{display:flex;align-items:center;gap:5px;min-width:0;max-width:100%;padding:5px 7px;min-height:34px;font-size:12px;background:#101823;border-color:#354255}
+#cityKey b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--team)}
+#cityKey small{color:#c0cbd9;font-size:12px;font-variant-numeric:tabular-nums}
+#cityKey .launchOrder,#pins .launchOrder{margin:0}
+#cityKey button:hover,#cityKey button.lit,#cityKey button:focus-visible{border-color:var(--team);background:#273852}
+#pins .pin{padding:2px;min-height:0;min-width:0;border-radius:20px;display:flex;align-items:center;max-width:none}
+#pins .pin .launchOrder{width:18px;height:18px;font-size:11px}
+#pins .pin.lit{outline:2px solid white;box-shadow:0 0 12px var(--team)}
+#pins .pin span{display:none}
+#field.timed .pin span{display:inline;margin:0 4px;font-size:12px}
+@media(max-width:540px){#cityKey{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#cityKey small{margin-left:auto}#pins .pin .launchOrder{width:15px;height:15px;font-size:10px}#field.timed .pin span{font-size:11px;margin:0 2px}}
+
+.glabel{display:grid;grid-template-columns:var(--digits) minmax(0,1fr);align-items:center;gap:9px;padding:7px 8px 7px 0}
+.gtime{color:var(--sc,#c8dcf7);background:color-mix(in srgb,currentColor 9%,#0b101a);border:1px solid color-mix(in srgb,currentColor 42%,transparent);border-radius:9px;font-size:var(--size);line-height:1.5;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.04em;text-align:center;white-space:nowrap}
+.gtime.long{font-size:calc(var(--size)*.78)}
+.gtime.urgent{background:#ffcf69;color:#281a00}
+.gtime.goNow{background:#67f9be;color:#04291e}
+.gname{min-width:0;line-height:1.35}.gname small{margin-top:2px;font-weight:650}
+@media(max-width:720px){.glabel{gap:6px;padding-right:5px}.gname small{font-size:11px}}
+</style></head><body>
+<header><div class="wrap row"><div class="brand"><svg class="emblem" viewBox="0 0 40 44"><path d="M3 6 20 2l17 4v16q0 11-17 20Q3 33 3 22Z" fill="#1b335c"/><path fill="currentColor" stroke="none" d="M9 12h5v4h4v-4h4v4h4v-4h5v8l-3 2v8l-6 4v-7a2 2 0 1 0-4 0v7l-6-4v-8l-3-2Z"/></svg>Rally Coordinator <span class="badge">V2</span></div>
+<div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
+<main class="wrap">
+<section class="panel" id="lobby"><h1>Join a rally room</h1><p>Coordinate launches and track the castle in real time.</p>
+<form id="join" class="stack"><label>Your name<input id="name" required maxlength="32" placeholder="Player name" autocomplete="nickname"></label>
+<div class="row"><label>Room code<input id="room" required maxlength="32" pattern="[A-Za-z0-9_-]+" autocomplete="off" placeholder="WOLF42"></label><button type="button" id="generate">Generate</button></div>
+<label>Role<select id="role"><option value="viewer">Rally Leader</option><option value="coordinator">Coordinator</option></select></label>
+<button class="primary" id="enter">Join room</button><div class="err" id="error" role="alert"></div></form>
+<button class="full" id="practice">Explore a sample room</button><p class="sub">Sample changes stay on this device until you leave. Live rooms require Firebase.</p></section>
+<div hidden id="session">
+<div class="row"><span id="who" class="sub"></span><span id="network" class="sub"></span></div>
+<section id="personal" class="panel"></section>
+<div id="command" class="row"><nav><button data-tab="castle">Castle</button><button data-tab="timeline">Timeline</button><button data-tab="list">List</button></nav><div class="tools" id="actions"></div></div>
+<div id="flash" role="status"></div><div id="notice"></div>
+<div id="layout" class="layout">
+<section class="panel" id="terrain"><div class="row"><h2>Castle View</h2><div class="tools"><span id="placed" class="sub"></span><button id="clear" class="mini">Clear map</button></div></div>
+<div id="mapmode"><button id="sceneBtn">Battlefield</button><button id="gridBtn">Grid</button><button id="preview">▷ Preview rallies</button></div>
+<div id="field">
+<canvas id="land"></canvas><canvas id="routes" aria-label="Castle grounds. Drag to rotate or move cities."></canvas>
+<div id="pins"></div>
+<div id="bearing"><div id="north">N<br>▲</div></div>
+<div id="camera"><button id="closer" aria-label="Zoom in">+</button><button id="farther" aria-label="Zoom out">−</button><button id="centerMap" aria-label="Reset camera">◎</button></div>
+<div id="rehearse" hidden><button id="pauseSim">Pause</button><input type="range" id="seek" aria-label="Preview time" min="0" step="100"><output id="simTime"></output></div>
+</div>
+<div id="cityKey" aria-label="City names and march times"></div><div id="battleTools"><label><input type="checkbox" id="ghosts" checked> Show sample cities</label><button class="mini" id="newMark">+ Marker</button></div><div id="board"></div><div id="legend" class="key"></div><p id="instructions" class="sub" style="margin-top:9px"></p></section>
+<div id="overview"><section id="timeline" class="panel"></section>
+<div id="side"></div></div></div>
+<section id="list" class="panel" hidden></section>
+</div></main><dialog id="modal"></dialog><div id="toast" role="status"></div><div id="tip"></div>
+<template id="keep"><svg viewBox="0 0 300 300" aria-hidden="true">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#0b1224"/><stop offset="1" stop-color="#455779"/></linearGradient>
+<linearGradient id="stone"><stop stop-color="#adc3de"/><stop offset=".5" stop-color="#819ab9"/><stop offset=".51" stop-color="#556b8b"/><stop offset="1" stop-color="#3b4d6c"/></linearGradient>
+<g id="tower"><path fill="url(#stone)" d="M-16 0v-67h32V0z"/><path fill="#31405a" d="M-20-69h40v9h-40z"/><path fill="#92b6dc" d="M-20-65h40v-7H-20z"/><path fill="#4265a5" d="m-23-72 23-44 23 44z"/><path fill="#233c6f" d="M0-116v44h23z"/><path fill="#e7be73" d="M-2-115v-20h2v20zm2-20 24 4-24 6zM-5-41v-8q5-9 10 0v8z"/></g></defs>
+<rect width="300" height="300" fill="url(#sky)"/><circle cx="150" cy="110" r="94" fill="#e9cf8d0a" stroke="#e2c28535"/><circle cx="150" cy="110" r="85" stroke="#ddba7740" fill="none"/>
+<path fill="#213451" d="m0 128 50-51 65 66 80-44 42 24 63-48v145H0Z"/><path fill="#18263f" d="m0 158 61-36 70 49 97-35 72 22v142H0Z"/>
+<use href="#tower" transform="translate(150 187) scale(1.2)"/><use href="#tower" transform="translate(108 180) scale(.78)"/><use href="#tower" transform="translate(192 180) scale(.78)"/>
+<path fill="#849bb5" d="M72 194v-48h156v48z"/><path fill="#4b627f" d="M72 155h156v39H72z"/><path stroke="#b4c5d7" stroke-dasharray="9 6" stroke-width="8" d="M72 144h156"/>
+<use href="#tower" transform="translate(73 194) scale(.65)"/><use href="#tower" transform="translate(227 194) scale(.65)"/>
+<path fill="#152031" stroke="#dfbb79" stroke-width="3" d="M132 194v-21q18-32 36 0v21"/><path stroke="#d8b270" stroke-width="2" d="M48 195h204"/>
+</svg></template>
+<script>
+'use strict';
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAxz-cg8YaqQ-vl5uBdCD4dRs9Y2uqsjSg",
+  authDomain: "ks-rallycoordinator.firebaseapp.com",
+  databaseURL: "https://ks-rallycoordinator-default-rtdb.firebaseio.com",
+  projectId: "ks-rallycoordinator",
+  storageBucket: "ks-rallycoordinator.firebasestorage.app",
+  messagingSenderId: "303019223315",
+  appId: "1:303019223315:web:604ee15bbe173dd68bd2e6"
+};
+function initFirebase() {
+  return new Promise((resolve, reject) => {
+    if (firebaseDb) { resolve(); return; }
+    function loadScript(src) {
+      return new Promise((res, rej) => {
+        const s = document.createElement('script');
+        s.src = src; s.onload = res;
+        s.onerror = () => rej(new Error('Failed to load ' + src));
+        document.head.appendChild(s);
+      });
+    }
+    loadScript('https://cdn.jsdelivr.net/npm/firebase@9.23.0/firebase-app-compat.min.js')
+      .then(() => loadScript('https://cdn.jsdelivr.net/npm/firebase@9.23.0/firebase-database-compat.min.js'))
+      .then(() => { firebaseDb = firebase.initializeApp(FIREBASE_CONFIG).database(); resolve(); })
+      .catch(reject);
+  });
+}
+
+function uid() { return Math.random().toString(36).slice(2,10); }
+function generateCode() {
+  const w=['VIPER','COBRA','EAGLE','STORM','BLAZE','TITAN','ATLAS','RAVEN','GHOST','NOVA','WOLF','STEEL'];
+  document.getElementById('room').value = w[Math.floor(Math.random()*w.length)]+(Math.floor(Math.random()*99)+1);
+}
+function parseMarch(str) {
+  if (!str) return null; str=str.trim();
+  const m=str.match(/^(\d+):(\d{1,2})$/); if (m) return +m[2]>59?null:(parseInt(m[1])*60+parseInt(m[2]))*1000;
+  const n=str.match(/^(\d+)$/); if (n) return parseInt(n[1])*1000;
+  return null;
+}
+function formatMs(ms) { if(ms<=0) return '0:00'; const s=Math.ceil(ms/1000); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+function formatMarch(ms) { const s=Math.round(ms/1000); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+const colors=['#4f8ef7','#f59e0b','#b596ff','#42d7cf'],ids='ABCD';
+const stages={pre:['Prelaunch','#535e77'],wait:['Wait to launch','#96a1b3'],fill:['Rallying','#f05252'],march:['Marching','#31c48d'],hold:['In Castle','#f3cb79'],back:['Returning','#70a7ff'],home:['Home','#94a4ba']};
+const team=(i)=>({name:'Team '+ids[i],color:colors[i],arriveOffsetSecs:i*12});
+const defaults=()=>({players:{},teams:{A:team(0),B:team(1)},settings:{rallyFillMs:300000,prelaunchSecs:10,skipFill:false}});
+function newRoom(){
+ const d=defaults();
+ d.teams.B.arriveOffsetSecs=5;
+ // Tiles use zero-based row and column indices.
+ for(const [name,seconds,team,tile] of [
+  ['John',38,'A','8,3'],['MkUltra',33,'A','7,3'],
+  ['Brian',30,'A','6,3'],['TheKing',33,'B','10,6']
+ ])d.players[uid()]={name,marchMs:seconds*1000,team,tile,role:'leader'};
+ return d
+}
+function norm(data){const d=defaults();return {...d,...data,players:data?.players||{},teams:data?.teams||d.teams,settings:{...d.settings,...data?.settings}}}
+const players=r=>Object.entries(r.players||{}).map(([id,p])=>({...p,id}));
+const validCode=s=>/^[A-Z0-9_-]{1,32}$/.test(s);
+const tileOK=s=>/^(?:[0-9]|1[0-3]),(?:[0-9]|1[0-3])$/.test(s)&&s.split(',').some(x=>+x<4||+x>9);
+const color=t=>colors[ids.indexOf(t)]||'#929fb3';
+const badge=t=>'<span class="tag" style="--team:'+color(t)+'">Team '+esc(t)+'</span>';
+const initials=p=>Array.from(p.name.trim().split(/\s+/).length>1?p.name.trim().split(/\s+/).map(w=>Array.from(w)[0]).join(''):p.name).slice(0,2).join('').toUpperCase();
+let room=defaults(),firebaseDb,ref,coordinator=false,local=false,code='',sessionId=uid(),user='',mine='',tab='castle',offset=0,connected=false,clockReady=false;
+let seq=null,live=false,roster=[],timer,signature='',audio=null,alerted='',lastUpdate=0,recording=false,visible=false;
+const now=()=>Date.now()+offset;
+const toast=t=>{clearTimeout(timer);$('toast').textContent=t;timer=setTimeout(()=>$('toast').textContent='',3600)};
+function box(title,html){
+ $('modal').innerHTML='<div class="row"><h2>'+esc(title)+'</h2><button class="plain" aria-label="Close" onclick="modal.close()">✕</button></div>'+html+'<div id="fail" role="alert" class="err"></div>';
+ if(!$('modal').open)$('modal').showModal()
+}
+function fail(err){const msg=err.message||String(err);if($('modal').open)$('fail').textContent=msg;else toast(msg)}
+function enableAudio(){
+ try{audio??=new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{})}catch{}
+}
+function signal(){
+ try{navigator.vibrate?.([160,100,160])}catch{}
+ if(audio?.state==='running')for(let i=0;i<3;i++){
+  const osc=audio.createOscillator(),gain=audio.createGain(),a=audio.currentTime+i*.19;
+  osc.frequency.value=740+i*95;osc.connect(gain);gain.connect(audio.destination);
+  gain.gain.setValueAtTime(.13,a);gain.gain.exponentialRampToValueAtTime(.0001,a+.16);osc.start(a);osc.stop(a+.17)
+ }
+}
+// Absolute deadlines survive suspension, late joins and reconnects.
+function schedule(data,start=0,counter=false){
+ const ps=players(data).filter(p=>p.role!=='backup'&&p.marchMs>0&&(!counter||p.team==='A'));
+ const pre=data.settings.prelaunchSecs*1000,fill=data.settings.skipFill?0:data.settings.rallyFillMs;
+ const baseLaunchAt=start+pre,longest=Math.max(0,...ps.filter(p=>p.team==='A').map(p=>p.marchMs));
+ const entries=ps.map(({id,team,marchMs})=>({id,team,marchMs,launchAt:baseLaunchAt+longest+data.teams[team].arriveOffsetSecs*1000-marchMs})).sort((a,b)=>a.launchAt-b.launchAt);
+ return {startedAt:start,baseLaunchAt,fill,entries,isCounter:counter,events:{},key:uid()}
+}
+const lands=(s,e)=>e.launchAt+s.fill+e.marchMs;
+const waves=s=>[...new Set(s.entries.filter(e=>!e.defender).map(e=>e.team))].map(t=>({team:t,at:lands(s,s.entries.find(e=>e.team===t)),rows:s.entries.filter(e=>e.team===t)})).sort((a,b)=>a.at-b.at||a.team.localeCompare(b.team));
+function problems(data,s){
+ const w=waves(s),warnings=[],blocking=[];
+ if(!w.some(x=>x.team==='A'))blocking.push('Team A needs a timed leader.');
+ const missing=players(data).filter(p=>!p.marchMs&&p.role!=='backup');
+ if(missing.length)blocking.push('Missing march time for '+missing.map(p=>p.name).join(', ')+'.');
+ if(s.entries.some(e=>!e.defender&&e.launchAt<s.baseLaunchAt))blocking.push('Increase the later team offset. A march would have to start during prelaunch.');
+ for(let i=0;i<w.length-1;i++){
+  const a=w[i],b=w[i+1],gap=b.at-a.at;
+  if(gap<3000)warnings.push('Teams '+a.team+' and '+b.team+' land less than 0:03 apart.');
+  const late=a.rows.filter(e=>e.marchMs>gap);
+  if(late.length)warnings.push(late.map(e=>data.players[e.id].name).join(', ')+' would still be returning when Team '+b.team+' lands, even with an immediate return.')
+ }
+ return {blocking,warnings}
+}
+// A successful clearer stays until relief. B and later waves occupy automatically.
+// A counter preserves the current garrison until a successful handoff.
+function segments(s,e,planning=false){
+ let a=[],event=s.events?.[e.id];
+ const add=(key,l,r)=>{if(r>l)a.push({key,l,r})};
+ if(e.defender){
+  let handoff=s.handoffAt??Infinity;add('hold',s.startedAt,handoff);add('back',handoff,handoff+e.marchMs);return a
+ }
+ const hit=lands(s,e),w=waves(s),idx=w.findIndex(v=>v.team===e.team),next=w[idx+1]?.at;
+ add('pre',s.startedAt,s.baseLaunchAt);add('wait',s.baseLaunchAt,e.launchAt);
+ add('fill',e.launchAt,e.launchAt+s.fill);add('march',e.launchAt+s.fill,hit);
+ let leave=hit;
+ if(e.team!=='A'||event?.clearedAt!=null||planning&&(next!=null||s.isCounter))leave=next??Infinity;
+ add('hold',hit,leave);add('back',leave,leave+e.marchMs);
+ return a
+}
+function current(s,e,t){
+ const bars=segments(s,e),b=bars.find(b=>b.r>t)||{key:'home',l:bars.at(-1).r,r:Infinity};
+ const left=b.r-t,progress=Number.isFinite(left)?Math.min(1,Math.max(0,(t-b.l)/(b.r-b.l))):1;
+ return {...b,left,progress}
+}
+const showTime=v=>Number.isFinite(v)?formatMs(v):'∞';
+const rel=(s,t)=>Number.isFinite(t)?'T+'+formatMs(t-s.startedAt):'Open';
+const eventCode=s=>JSON.stringify([s?.key,s?.abortAt,s?.handoffAt,Object.entries(s?.events||{}).filter(([,v])=>v.clearedAt).map(([k])=>k)]);
+function receive(data){
+ room=norm(data);$('members').textContent=local?'Local demo':Object.keys(room.members||{}).length+' online';
+ const key=JSON.stringify([room.players,room.teams,room.settings,room.markers,eventCode(room.sequence)]);
+ if(key!==signature){signature=key;render()}
+}
+async function change(mut,onlyPlan=false){
+ if(!coordinator)throw Error('Coordinator required');
+ if(!local&&!connected)throw Error('Reconnect before editing.');
+ const apply=data=>{
+  const d=norm(data);
+  if(onlyPlan&&d.sequence&&!d.sequence.abortAt)throw Error('Reset the live sequence before editing.');
+  mut(d);return d
+ };
+ if(local)receive(apply(structuredClone(room)));
+ else{
+  const result=await ref.transaction(d=>apply(d),undefined,false);
+  if(!result.committed)throw Error('Conflict. Try again.')
+ }
+}
+function run(fn){return Promise.resolve().then(fn).catch(fail)}
+function fireSequence(counter=false){
+ if(!local&&!clockReady)return toast('Waiting for Firebase time.');
+ const old=seq?.key;
+ run(()=>change(d=>{
+  const prev=d.sequence,t=now();
+  if(counter){
+   if(!prev||prev.abortAt||prev.key!==old||prev.handoffAt)throw Error('No active garrison.');
+  }else if(prev&&!prev.abortAt)throw Error('Already running.');
+  const s=schedule(d,t,counter),issues=problems(d,s);
+  if(issues.blocking.length)throw Error(issues.blocking[0]);
+  if(counter){
+   let defenders=prev.entries.filter(e=>current(prev,e,t).key==='hold');
+   if(!defenders.length||defenders.some(e=>e.team==='A')||prev.entries.some(e=>!['home','hold'].includes(current(prev,e,t).key)))throw Error('Wait for Team A to return home.');
+   s.entries.push(...defenders.map(e=>({...e,defender:true})))
+  }
+  for(const e of s.entries)s.events[e.id]={stage:e.defender?'hold':'pre',at:t};
+  d.sequence=s
+ }))
+}
+function confirmClear(id){
+ const key=seq.key;
+ run(()=>change(d=>{
+  const s=d.sequence,t=now(),e=s?.entries?.find(e=>e.id===id);
+  if(!e||s.abortAt||s.key!==key||e.team!=='A'||current(s,e,t).key!=='back'||s.entries.some(v=>!v.defender&&v.team!=='A'&&lands(s,v)<=t)||Object.values(s.events).some(v=>v.clearedAt))throw Error('The capture window has closed.');
+  s.events[id]={stage:'hold',at:t,clearedAt:t};
+  if(s.isCounter){s.handoffAt=t;for(let v of s.entries.filter(v=>v.defender))s.events[v.id]={stage:'back',at:t}}
+ }))
+}
+function abort(){
+ const key=seq.key;
+ run(()=>change(d=>{
+  const s=d.sequence;if(!s||s.key!==key)return;
+  s.abortAt=now();for(let e of s.entries)s.events[e.id]={stage:'aborted',at:s.abortAt}
+ }))
+}
+function record(s,t){
+ if(recording||!coordinator||(!local&&!connected))return;
+ const stale=s=>s.entries.some(e=>s.events?.[e.id]?.stage!==current(s,e,t).key);
+ if(!stale(room.sequence))return;
+ recording=true;
+ change(d=>{
+  const a=d.sequence;if(!a||a.abortAt||a.key!==s.key)return;
+  for(const e of a.entries){
+   const b=current(a,e,now()),v=a.events[e.id];
+   if(v.stage!==b.key)a.events[e.id]={...v,stage:b.key,at:b.l}
+  }
+ }).catch(fail).finally(()=>{recording=false})
+}
+function network(){
+ $('network').textContent=local?'Practice only':!connected?'Reconnecting…':clockReady?'● Clock synced':'Syncing clock…';
+ $('network').className='sub '+(local||!connected||!clockReady?'warn':'active')
+}
+function enter(){
+ visible=true;$('lobby').hidden=true;$('session').hidden=false;$('roomTools').hidden=false;
+ $('share').hidden=local;$('code').textContent=code;
+ $('who').textContent=user+' · '+(coordinator?'Coordinator':'Rally Leader');network();
+ try{mine=localStorage.getItem('rally3/'+code)||''}catch{}
+}
+function chooseMe(id){
+ mine=id;enableAudio();try{localStorage.setItem('rally3/'+code,id)}catch{}render()
+}
+$('join').onsubmit=async ev=>{
+ ev.preventDefault();user=$('name').value.trim();code=$('room').value.toUpperCase().trim();coordinator=$('role').value==='coordinator';
+ if(!user||!validCode(code))return $('error').textContent='Enter your name and an alphanumeric room code.';
+ enableAudio();$('enter').disabled=$('practice').disabled=true;$('error').textContent='Connecting…';
+ let elapsed=setTimeout(()=>{$('error').textContent='Still connecting. Check your network or reload to use the sample room.'},9000);
+ try{
+  await initFirebase();
+  ref=firebaseDb.ref('v3rooms/'+code);
+  const initial=await ref.once('value');
+  if(!initial.val()||(coordinator&&!initial.val().teams)){
+   const seed=newRoom();
+   await ref.transaction(v=>v==null?seed:norm(v),undefined,false)
+  }
+  const member=ref.child('members/'+sessionId);
+  const present=async()=>{await member.onDisconnect().remove();await member.set({name:user,role:coordinator?'coordinator':'leader',joinedAt:firebase.database.ServerValue.TIMESTAMP})};
+  await present();
+  firebaseDb.ref('.info/serverTimeOffset').on('value',s=>{if(typeof s.val()==='number'){offset=s.val();clockReady=true}network()});
+  let first=true;
+  firebaseDb.ref('.info/connected').on('value',s=>{
+   connected=!!s.val();network();if(connected){if(!first)present().catch(fail);first=false}
+  });
+  enter();ref.on('value',s=>receive(s.val()),e=>{$('network').textContent='Access denied';fail(e)})
+ }catch(e){$('error').textContent='Could not join. '+e.message;$('enter').disabled=$('practice').disabled=false}
+ finally{clearTimeout(elapsed)}
+};
+$('leave').onclick=async()=>{if(ref){try{await Promise.race([ref.child('members/'+sessionId).remove(),new Promise(r=>setTimeout(r,700))])}catch{}}location.href=location.href.split('?')[0].split('#')[0]};
+$('share').onclick=async()=>{
+ let url=location.href.split('?')[0].split('#')[0]+'?room='+encodeURIComponent(code);
+ try{await navigator.clipboard.writeText(url);toast('Room link copied')}catch{box('Room link','<input id="sharelink" readonly value="'+esc(url)+'">');$('sharelink').select()}
+};
+$('generate').onclick=generateCode;generateCode();
+const query=new URLSearchParams(location.search).get('room');if(query)$('room').value=query.toUpperCase();
+$('practice').onclick=()=>{
+ const d=newRoom();local=coordinator=true;code='SAMPLE';user='Practice';
+ enter();receive(d)
+};
+
+// Castle map and roster editing
+const posLabel=k=>k?'R'+(+k.split(',')[0]+1)+' · C'+(+k.split(',')[1]+1):'Unplaced';
+const timeLabel=p=>p.marchMs?formatMarch(p.marchMs):'No time yet';
+const option=(v,title,chosen)=>'<option value="'+esc(v)+'" '+(v===chosen?'selected':'')+'>'+esc(title)+'</option>';
+function put(d,id,p){
+ if(p.tile&&(!tileOK(p.tile)||players(d).some(q=>q.id!==id&&q.tile===p.tile)))throw Error('Tile already taken. Choose another.');
+ d.players[id]=p
+}
+function edit(id='',tile='',existing=false){
+ if(!coordinator||live)return;
+ const old=room.players[id],p=old||{name:'',team:'A',role:'leader',notes:''};
+ const tileList=[''];for(let i=0;i<196;i++){
+  const k=Math.floor(i/14)+','+i%14;
+  if(tileOK(k)&&!roster.some(v=>v.tile===k&&v.id!==id))tileList.push(k)
+ }
+ const existingSelect=tile&&!existing&&!old?'<label>Existing player<select id="existing">'+option('','New player','')+roster.map(v=>option(v.id,v.name+' · '+posLabel(v.tile))).join('')+'</select></label>':'';
+ box(old?'Edit player':tile?posLabel(tile):'New player',
+ '<form class="stack" id="playerForm">'+existingSelect+
+ '<div id="fields" class="stack"><label>Name<input required id="pname" maxlength="32" value="'+esc(p.name)+'"></label>'+
+ '<div class="row"><label>March time<input id="march" required placeholder="m:ss" maxlength="8" value="'+(p.marchMs?formatMarch(p.marchMs):'')+'"></label><label>Team<select id="pteam">'+Object.keys(room.teams).map(t=>option(t,'Team '+t,p.team)).join('')+'</select></label></div>'+
+ '<div id="warning" class="warn"></div><div class="row"><label>Tile<select id="ptile">'+tileList.map(k=>option(k,posLabel(k),tile||p.tile||'')).join('')+'</select></label>'+
+ '<label>Role<select id="prole">'+option('leader','Leader',p.role)+option('backup','Backup',p.role)+'</select></label></div>'+
+ '<label>Notes<input id="notes" maxlength="100" value="'+esc(p.notes)+'"></label></div>'+
+ '<div class="row">'+(old?'<button type="button" class="danger" id="remove">Remove</button>':'')+'<button class="primary full" id="save">Save player</button></div></form>');
+ if($('existing'))$('existing').onchange=()=>{
+  const placing=!!$('existing').value;$('fields').hidden=placing;$('march').required=$('pname').required=!placing;$('save').textContent=placing?'Place player':'Save player'
+ };
+ $('march').oninput=()=>$('warning').textContent=parseMarch($('march').value)>600000?'March exceeds 10:00. Check the time before saving.':'';
+ $('march').oninput();
+ if(old)$('remove').onclick=()=>run(async()=>{
+  if($('remove').textContent==='Remove'){$('remove').textContent='Confirm';return}
+  await change(d=>{delete d.players[id]},true);$('modal').close()
+ });
+ $('playerForm').onsubmit=ev=>{
+  ev.preventDefault();const other=$('existing')?.value;
+  const data={name:$('pname').value.trim(),marchMs:parseMarch($('march').value),team:$('pteam').value,tile:$('ptile').value||null,role:$('prole').value,notes:$('notes').value.trim()};
+  if(!other&&(!data.name||!data.marchMs))return fail(Error('Use a name and a positive march time such as 0:28.'));
+  const key=other||id||uid();$('save').disabled=true;
+  run(async()=>{try{await change(d=>{
+   if((other||id)&&!d.players[key])throw Error('Player no longer exists.');
+   if(id&&['name','team','marchMs','tile','role','notes'].some(k=>(old[k]??null)!==(d.players[key][k]??null)))throw Error('Player changed. Reopen to edit.');
+   put(d,key,other?{...d.players[key],tile}:data)
+  },true);$('modal').close()}finally{if($('save'))$('save').disabled=false}})
+ }
+}
+function importRoom(){
+ box('Import from old room','<p>Append leaders without tiles. The previous room stays unchanged.</p><form class="stack" id="oldform"><label>Old room code<input id="oldcode" maxlength="32" required value="'+esc(code)+'"></label><button class="primary" id="read">Import leaders</button></form>');
+ $('oldform').onsubmit=ev=>{ev.preventDefault();run(async()=>{
+  const k=$('oldcode').value.trim().toUpperCase();if(!validCode(k))throw Error('Invalid room code.');
+  $('read').disabled=true;
+  try{
+   const snap=await firebaseDb.ref('v2rooms/'+k+'/leaders').once('value');
+   const batch=Object.values(snap.val()||{}).filter(x=>x?.name).map(p=>[uid(),{name:String(p.name).slice(0,32),marchMs:Number.isSafeInteger(p.marchMs)&&p.marchMs>0?p.marchMs:0,team:p.team==='B'?'B':'A',role:'leader',tile:null}]);
+   if(!batch.length)throw Error('No leaders found.');
+   await change(d=>{for(let [id,p] of batch)put(d,id,p)},true);
+   $('modal').close();toast('Imported '+batch.length+' leaders')
+  }finally{if($('read'))$('read').disabled=false}
+ })}
+}
+function mapView(){
+ const can=coordinator&&!live;
+ $('placed').textContent=roster.filter(p=>p.tile).length+' / '+roster.length+' placed';
+ $('clear').hidden=!can;$('instructions').textContent=can?'Tap a tile to assign or edit a player. Drag players from the roster to move them.':live?'Each tile counts down to its own launch. GO! marks the start, then the timer tracks the current stage.':'Read-only map · Select a player in the roster for details.';
+ const board=$('board');board.innerHTML='<div class="boundary"></div><div class="castle">'+$('keep').innerHTML+'<div id="holder">CASTLE</div></div>';
+ const corners={'4,4':'N','4,9':'E','9,4':'W','9,9':'S'};
+ for(let i=0;i<196;i++){
+  let r=Math.floor(i/14),c=i%14,k=r+','+c;
+  if(!tileOK(k)&&!corners[k])continue;
+  let p=roster.find(q=>q.tile===k);
+  let b=document.createElement(corners[k]?'div':'button');b.style.gridArea=(r+1)+'/'+(c+1);
+  if(corners[k]){b.className='turret';b.textContent=corners[k];b.title=corners[k]+' turret';board.append(b);continue}
+  b.className='tile'+((!c||!r||c===13||r===13)?' edge':'');b.dataset.tile=k;
+  b.setAttribute('aria-label',posLabel(k)+(p?' '+p.name:''));
+  if(p){
+   b.classList.add('taken');b.style.setProperty('--team',color(p.team));b.id='tile-'+p.id;
+   if(mine===p.id)b.classList.add('mine');
+   b.dataset.tip=p.name+' · Team '+p.team+' · '+timeLabel(p)+' · '+posLabel(k);
+   b.innerHTML='<i class="ring" hidden></i><b>'+esc(initials(p))+'</b><span class="'+(!p.marchMs?'warn':'')+'">'+timeLabel(p)+'</span>';
+   if(can)draggable(b,p)
+  }
+  b.disabled=!can&&!p;
+  b.onclick=()=>can?edit(p?.id,k):details(p);
+  if(can&&!p){
+   b.ondragover=e=>{e.preventDefault();b.classList.add('over')};b.ondragleave=()=>b.classList.remove('over');
+   b.ondrop=e=>{e.preventDefault();b.classList.remove('over');const id=e.dataTransfer.getData('text/plain');if(!room.players[id])return;
+    run(()=>change(d=>{if(!d.players[id])throw Error('Player removed');put(d,id,{...d.players[id],tile:k})},true))}
+  }
+  board.append(b)
+ }
+ $('legend').innerHTML=Object.keys(room.teams).map(t=>'<span><i class="dot" style="--team:'+color(t)+'"></i>Team '+t+'</span>').join('')+'<span>▣ Restricted castle</span>';
+}
+function draggable(el,p){
+ el.draggable=true;el.ondragstart=e=>{e.dataTransfer.setData('text/plain',p.id);$('tip').textContent=''}
+}
+function details(p){
+ if(!p)return;
+ box(p.name,'<p>Team '+esc(p.team)+' · '+posLabel(p.tile)+' · March '+timeLabel(p)+'</p><p>'+esc(p.notes)+'</p><div id="detailStage"></div>');
+ $('detailStage').dataset.player=p.id
+}
+$('clear').onclick=()=>{
+ box('Clear map?','<p>All players will become unplaced. March times and teams will stay the same.</p><button class="danger" id="clearYes">Clear placements</button>');
+ $('clearYes').onclick=()=>run(async()=>{await change(d=>Object.values(d.players).forEach(p=>p.tile=null),true);$('modal').close()})
+};
+function side(){
+ const can=coordinator&&!live,ts=Object.keys(room.teams);
+ $('side').innerHTML='<section class="panel"><div class="row"><h2>Arrival offsets</h2>'+(can&&ts.length<4?'<button class="mini" id="moreTeam">+ Add team</button>':'')+'</div>'+
+ ts.map(t=>'<div class="teamRow">'+badge(t)+'<span class="sub">'+(t==='A'?'Reference wave':'after A')+'</span>'+(can&&t!=='A'?'<div class="stepper"><button aria-label="Decrease '+t+'" data-step="-1" data-team="'+t+'" '+(room.teams[t].arriveOffsetSecs===0?'disabled':'')+'>−</button><b>+'+room.teams[t].arriveOffsetSecs+'s</b><button aria-label="Increase '+t+'" data-step="1" data-team="'+t+'" '+(room.teams[t].arriveOffsetSecs===60?'disabled':'')+'>+</button></div>':'<b>+'+room.teams[t].arriveOffsetSecs+'s</b>')+'</div>').join('')+
+ '<div class="row" id="settings"><label class="flex"><input id="skip" type="checkbox" '+(room.settings.skipFill?'checked ':'')+(can?'':'disabled')+'>Skip 5:00 rally fill</label><small>Testing</small></div></section>'+
+ '<section class="panel"><div class="row"><h2>Players · '+roster.length+'</h2>'+(can?'<button class="mini primary" id="add">+ Add player</button>':'')+'</div><div id="people"></div>'+(can&&!local?'<button class="full" style="margin-top:14px" id="import">Import from old room</button>':'')+'</section>';
+ if(can){
+  $('add').onclick=()=>edit();if($('import'))$('import').onclick=importRoom;
+  if($('moreTeam'))$('moreTeam').onclick=()=>run(()=>change(d=>{let i=Object.keys(d.teams).length;if(i<4)d.teams[ids[i]]=team(i)},true));
+  $('skip').onchange=e=>{const yes=e.target.checked;run(()=>change(d=>{d.settings.skipFill=yes},true))};
+  all('[data-step]').forEach(b=>b.onclick=()=>run(()=>change(d=>{const v=d.teams[b.dataset.team];v.arriveOffsetSecs=Math.min(60,Math.max(0,v.arriveOffsetSecs+Number(b.dataset.step)))},true)))
+ }
+ for(const placed of [false,true]){
+  const group=roster.filter(p=>!!p.tile===placed);
+  if(!group.length&&placed)continue;
+  $('people').insertAdjacentHTML('beforeend','<div class="sectionLabel">'+(placed?'Placed':'Unplaced')+' · '+group.length+'</div>');
+  for(const p of group){
+   const b=document.createElement('button');b.className='person';b.dataset.id=p.id;
+   b.innerHTML='<span class="badge" style="--team:'+color(p.team)+'">'+esc(initials(p))+'</span><span class="identity"><b>'+esc(p.name)+'</b><small>'+posLabel(p.tile)+(p.role==='backup'?' · Backup':'')+'</small></span>'+badge(p.team)+'<span class="'+(p.marchMs?'':'warn')+'">'+timeLabel(p)+'</span>';
+   b.onclick=()=>can?edit(p.id):details(p);if(can)draggable(b,p);$('people').append(b)
+  }
+ }
+}
+function timeline(){
+ const s=seq,w=waves(s),rows=s.entries.map(e=>({e,bars:segments(s,e,!live)}));
+ const end=Math.max(s.startedAt+30000,...rows.flatMap(row=>row.bars.map(b=>Number.isFinite(b.r)?b.r:b.l+30000)));
+ const span=end-s.startedAt,pc=n=>(n-s.startedAt)*100/span;
+ const summary=w.map((g,i)=>{
+  const teamRows=g.rows.filter(e=>!e.defender);if(!teamRows.length)return '';
+  return '<div class="summary" style="--team:'+color(g.team)+'"><div class="row"><b>Team '+g.team+'</b> <strong>Hit '+rel(s,g.at)+'</strong></div><div class="sub">Launch '+rel(s,teamRows[0].launchAt)+' – '+rel(s,teamRows.at(-1).launchAt)+'</div><div class="sub">Hold · '+(w[i+1]?formatMs(w[i+1].at-g.at):g.team==='A'?'On success':'Until relief')+'</div></div>'
+ }).join('');
+ const seg=b=>{
+  const open=!Number.isFinite(b.r),right=open?end:b.r,width=Math.max(0,(right-b.l)*100/span);
+  let title=stages[b.key][0]+' · '+rel(s,b.l)+' → '+rel(s,b.r)+' · '+(open?'Until relief':formatMs(b.r-b.l));
+  return '<button class="seg '+(open?'open':'')+'" data-end="'+b.r+'" data-tip="'+title+'" aria-label="'+title+'" style="--sc:'+stages[b.key][1]+';left:'+pc(b.l)+'%;width:'+width+'%">'+(width>9?(open?'Hold':formatMs(b.r-b.l)):'')+'</button>'
+ };
+ let chart='<div class="axis">'+Array.from({length:6},(_,i)=>'<span>'+formatMs(span*i/5)+'</span>').join('')+'</div>';
+ for(const t of Object.keys(room.teams)){
+  let group=rows.filter(r=>r.e.team===t);if(!group.length)continue;
+  chart+='<div class="teamHeader" style="--team:'+color(t)+'"><span>Team '+t+'</span></div>';
+  for(const {e,bars} of group){
+   const name=esc(room.players[e.id].name),planned=e.defender?'Garrison':rel(s,e.launchAt);
+   const initial=live?'…':formatMs(e.launchAt-s.startedAt);
+   chart+='<div class="gline"><div class="glabel" title="'+name+' · '+planned+'"><div class="gtime'+(initial.length>4?' long':'')+'" id="timer-'+e.id+'" role="timer" aria-label="'+name+'">'+initial+'</div><div class="gname"><b class="clip">'+name+'</b><small class="stage" id="g-'+e.id+'" style="--sc:#bed1ea">'+(live?'':'After GO')+'</small></div></div><div class="track">'+bars.map(seg).join('')+'</div></div>'
+  }
+ }
+ $('timeline').innerHTML='<div class="row"><h2>Stage timeline</h2><span class="sub">T+0:00 = GO</span></div>'+(rows.length?'<div class="strip">'+summary+'</div><div class="key">'+Object.entries(stages).filter(([k])=>k!=='home').map(([,v])=>'<span><i class="dot" style="--team:'+v[1]+'"></i>'+v[0]+'</span>').join('')+'</div><div class="scroller"><div class="chart">'+chart+'<div id="rail"><div id="now" data-span="'+span+'" '+(live?'':'hidden')+'></div></div></div></div><small>Tap any segment for timing. Gold shows a potential hold until confirmed. Backups sit out.</small>':'<p class="muted">Add timed leaders to see their launch windows.</p>');
+ all('.seg').forEach(el=>el.onclick=()=>toast(el.dataset.tip))
+}
+function listView(){
+ $('list').innerHTML='<div class="row" style="margin-bottom:14px"><h2>Launch order</h2><span class="sub">'+seq.entries.length+' active</span></div>'+seq.entries.map(e=>'<div class="listrow"><div class="row"><div class="flex">'+badge(e.team)+'<b>'+esc(room.players[e.id].name)+'</b><small>'+formatMarch(e.marchMs)+' march</small></div><b class="stage" id="l-'+e.id+'">'+(e.defender?'Garrison':'Launch '+rel(seq,e.launchAt))+'</b></div><div class="progress"><i id="bar-'+e.id+'" style="width:'+(live?'0':'100')+'%;--sc:'+color(e.team)+'"></i></div></div>').join('')+roster.filter(p=>p.role==='backup'||!p.marchMs).map(p=>'<p class="muted">'+esc(p.name)+' · '+(p.role==='backup'?'Backup':'Missing march time')+'</p>').join('')
+}
+function showTab(t){
+ if(t!=='castle')grounds.stop();tab=t;$('session').dataset.tab=t;$('layout').hidden=t==='list';$('terrain').hidden=$('side').hidden=t!=='castle';$('list').hidden=t!=='list';$('timeline').hidden=t==='list';
+ all('nav button').forEach(b=>{b.classList.toggle('selected',b.dataset.tab===t);b.setAttribute('aria-pressed',b.dataset.tab===t)})
+}
+all('nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+document.onpointermove=e=>{
+ const tip=$('tip'),v=e.target.closest('[data-tip]')?.dataset.tip;
+ if(!v||e.pointerType==='touch'){tip.textContent='';return}
+ tip.textContent=v;tip.style.left=Math.max(4,Math.min(innerWidth-tip.offsetWidth-6,e.clientX+13))+'px';tip.style.top=Math.max(4,Math.min(innerHeight-tip.offsetHeight-4,e.clientY+16))+'px'
+};
+document.onpointerdown=()=>{$('tip').textContent=''};
+function render(){
+ live=!!room.sequence&&!room.sequence.abortAt;
+ seq=live?room.sequence:schedule(room);
+ roster=players(room).sort((a,b)=>a.team.localeCompare(b.team)||b.marchMs-a.marchMs);
+ if(live&&$('modal').open&&$('playerForm'))$('modal').close();
+ const {blocking,warnings}=problems(room,seq);
+ $('notice').innerHTML=blocking.map(esc).join(' ')+(warnings.length?'<details><summary>'+warnings.length+' timing warning'+(warnings.length===1?'':'s')+'</summary>'+warnings.map(s=>'<div>'+esc(s)+'</div>').join('')+'</details>':'');
+ $('personal').innerHTML=coordinator?'':'<div class="row"><h3>My rally</h3><select aria-label="My player" id="identity" style="width:auto;max-width:65%">'+option('','Pick your player',mine)+roster.map(p=>option(p.id,p.name+' · '+p.team,mine)).join('')+'</select></div><div class="big stage" id="mine"></div>';
+ if(!coordinator)$('identity').onchange=e=>chooseMe(e.target.value);
+ $('actions').innerHTML='<span id="phase">'+(live?'Live':'Planning')+'</span>'+(coordinator?(live?'<button id="abort" class="danger">Abort &amp; Reset</button>':'<button class="go" id="go" '+(blocking.length?'disabled':'')+'>GO · 10s</button>'):'');
+ if($('go'))$('go').onclick=()=>fireSequence();
+ if($('abort'))$('abort').onclick=abort;
+ $('flash').dataset.ui='';$('flash').innerHTML='';mapView();grounds.refresh();side();timeline();listView();showTab(tab);lastUpdate=0;tick()
+}
+function status(b,large=false){
+ const label=large?(b.key==='pre'||b.key==='wait'?'Launch in':stages[b.key][0].toUpperCase()):stages[b.key][0];
+ return label+(Number.isFinite(b.left)?' '+formatMs(b.left):'')
+}
+function ink(el,text,col){if(el){if(el.textContent!==text)el.textContent=text;el.style.setProperty('--sc',col)}}
+function tick(){
+ if(!visible||!seq||(!local&&!clockReady))return;
+ const t=now(),s=seq;
+ if(live&&$('now'))$('now').style.left=Math.min(100,Math.max(0,(t-s.startedAt)*100/Number($('now').dataset.span)))+'%';
+ if(performance.now()-lastUpdate<90&&lastUpdate)return;
+ lastUpdate=performance.now();
+ const own=s.entries.find(e=>e.id===mine);
+ if(!coordinator&&!own)ink($('mine'),room.players[mine]?'Standby':'Pick your player above',stages.wait[1]);
+ if(!live){
+  if(!coordinator&&own)ink($('mine'),'Launch '+rel(s,own.launchAt),color(own.team));
+  return
+ }
+ const held=[],possible=[],states=s.entries.map(e=>current(s,e,t));
+ const ready=s.entries.every((e,i)=>['hold','home'].includes(states[i].key));
+ const cleared=Object.values(s.events||{}).some(v=>v.clearedAt);
+ const relieved=s.entries.some(e=>!e.defender&&e.team!=='A'&&lands(s,e)<=t);
+ const next=s.entries.find(e=>!e.defender&&e.launchAt>t);
+ $('phase').textContent=t<s.baseLaunchAt?'GO in '+formatMs(s.baseLaunchAt-t):next?'Next '+formatMs(next.launchAt-t):ready?(states.some(b=>b.key==='hold')?'Holding':'Complete'):'Live';
+ s.entries.forEach((e,i)=>{
+  const b=states[i],col=stages[b.key][1],p=room.players[e.id];
+  if(b.key==='hold')held.push(e.team);
+  if(e.team==='A'&&b.key==='back'&&!cleared&&!relieved)possible.push(e);
+  ink($('l-'+e.id),status(b),col);
+  const until=e.launchAt-t,waiting=!e.defender&&until>0,launching=!e.defender&&until<=0&&until>-1000;
+  const tileStatus=waiting?'Launch in '+formatMs(until):launching?'LAUNCH NOW':status(b);
+  const tileColor=waiting?(until<=3000?'#ffbd59':color(e.team)):launching?'#60ffb8':col;
+  const timer=$('timer-'+e.id);
+  const digits=waiting?formatMs(until):launching?'GO!':Number.isFinite(b.left)?formatMs(b.left):b.key==='home'?'Home':'Hold';
+  const accent=waiting?(until<=3000?'#ffcf69':'#a9ceff'):launching?'#67f9be':b.key==='fill'?'#ff8383':col;
+  ink(timer,digits,accent);
+  timer.classList.toggle('urgent',waiting&&until<=3000);
+  timer.classList.toggle('goNow',launching);
+  timer.classList.toggle('long',digits.length>4);
+  ink($('g-'+e.id),waiting?'Launch in':launching?'Launch now':stages[b.key][0],accent);
+  if($('detailStage')?.dataset.player===e.id)ink($('detailStage'),tileStatus,tileColor);
+  const bar=$('bar-'+e.id);bar.style.setProperty('--sc',col);bar.style.width=(b.progress*100)+'%';
+  const tile=$('tile-'+e.id);
+  if(tile){
+   const progress=waiting?Math.max(0,1-until/(e.launchAt-s.startedAt)):launching?1:b.progress;
+   tile.classList.add('live');tile.style.setProperty('--sc',tileColor);tile.style.setProperty('--prog',progress*100+'%');
+   tile.querySelector('i').hidden=false;
+   const label=tile.querySelector('span');
+   label.style.color=waiting||launching?tileColor:'';
+   label.textContent=digits;
+   tile.dataset.tip=p.name+' · '+tileStatus+' · March '+timeLabel(p);tile.setAttribute('aria-label',tile.dataset.tip)
+  }
+  if(!coordinator&&e.id===mine){
+   const left=e.launchAt-t;
+   let txt=status(b,true);
+   if(left>0)txt='Launch in '+formatMs(left);
+   else if(left>-1000&&!e.defender)txt='LAUNCH NOW';
+   ink($('mine'),txt,left<=3000&&left>0?stages.fill[1]:col);
+   if(left<=3000&&left>0&&alerted!==s.key+mine){alerted=s.key+mine;signal()}
+  }
+ });
+ $('holder').textContent=held.length?'Team '+held[0]+' · In Castle':'CASTLE';
+ for(const b of all('.seg'))b.classList.toggle('past',Number(b.dataset.end)<=t);
+ let controls='';
+ if(coordinator&&possible.length)controls=possible.map(e=>'<button class="mini" data-clear="'+esc(e.id)+'">'+esc(room.players[e.id].name)+' · Success?</button>').join('');
+ else if(coordinator&&ready&&held.length&&!held.includes('A')&&!s.handoffAt)controls='<button class="go" id="counter">Counter rally · Team A</button>';
+ if($('flash').dataset.ui!==controls){$('flash').dataset.ui=controls;$('flash').innerHTML=controls}
+ record(s,t)
+}
+$('flash').onclick=e=>{
+ const el=e.target.closest('button');if(!el)return;
+ if(el.id==='counter')fireSequence(true);else if(el.dataset.clear)confirmClear(el.dataset.clear)
+};
+const grounds=(()=>{
+const {PI,sin,cos,hypot,max,min,abs,floor,round,exp}=Math,clamp=(x,a,b)=>max(a,min(b,x));
+const can=$('land'),ctx=can.getContext('2d'),fcan=$('routes'),fx=fcan.getContext('2d'),wrap=$('field');
+let w,h,u,cx,cy,angle=.74,zoom=1,tilt=.8,dpr=1,dirty=true,drag=null,hover=null,preview=null,grid=false,plan={rows:[]},last=-100;
+function view(){
+ u=w/29*zoom;cx=w/2;cy=h*.53;
+ $('north').style.transform='rotate('+angle+'rad)';
+}
+function point(x,z,y=0){
+ return [cx+u*(x*cos(angle)-z*sin(angle)),cy+u*((z*cos(angle)+x*sin(angle))*sin(tilt)-y*cos(tilt))]
+}
+function world(x,y){
+ const X=(x-cx)/u,Z=(y-cy)/u/sin(tilt);
+ return [X*cos(angle)+Z*sin(angle),Z*cos(angle)-X*sin(angle)]
+}
+function resize(){
+ w=can.clientWidth;h=can.clientHeight;dpr=min(devicePixelRatio||1,2);
+ for(let el of [can,fcan]){el.width=w*dpr;el.height=h*dpr;el.getContext('2d').setTransform(dpr,0,0,dpr,0,0)}
+ view();dirty=true;
+}
+const objectives={Castle:[0,0],N:[-5,-5],E:[5,-5],W:[-5,5],S:[5,5]};
+function path(c,p){c.beginPath();c.moveTo(...p[0]);for(let i=1;i<p.length;i++)c.lineTo(...p[i])}
+function poly(p,color,outline){path(ctx,p);ctx.closePath();ctx.fillStyle=color;ctx.fill();if(outline){ctx.strokeStyle=outline;ctx.lineWidth=.65;ctx.stroke()}}
+function line(p,color,b=1,c=ctx){path(c,p);c.strokeStyle=color;c.lineWidth=b;c.stroke()}
+function ellipse(x,y,a,b,col,c=ctx){c.beginPath();c.ellipse(x,y,a,b,0,0,2*PI);c.fillStyle=col;c.fill()}
+function disk(x,z,r,col){let p=point(x,z);ellipse(...p,u*r,u*r*sin(tilt),col)}
+let seed=71;
+function rnd(){seed=Math.imul(1664525,seed)+1013904223|0;return (seed>>>0)/4294967296}
+
+const grit=[],patch=[];
+for(let i=0;i<7500;i++){
+ const x=rnd()*54-27,z=rnd()*54-27;
+ grit.push([x,z,rnd(),rnd()]);
+ if(i<1200)patch.push([x,z,rnd()*2+.35,rnd()])
+}
+function land(){
+ seed=1884;ctx.lineJoin='round';ctx.lineCap='round';
+ let rad=ctx.createRadialGradient(cx,cy,0,cx,cy,w*.77);
+ rad.addColorStop(0,'#c1cb70');rad.addColorStop(.45,'#91aa50');rad.addColorStop(1,'#48693f');ctx.fillStyle=rad;ctx.fillRect(0,0,w,h);
+ for(const [x,z,a,v] of patch)disk(x,z,a,v<.45?'#32592a12':v<.73?'#fadc6512':'#dae58516');
+ for(const [x,z,a,v] of grit){
+  const p=point(x,z);if(p[0]<0||p[0]>w||p[1]<0||p[1]>h)continue;
+  ctx.fillStyle=v<.6?'#203b3828':'#fff2af50';ctx.fillRect(...p,1+a*u*.12,1+a*.045*u);
+ }
+ for(let i=-14;i<=14;i+=2){
+  line([point(i,-14),point(i,14)],'#ecfcd036',.8);
+  line([point(-14,i),point(14,i)],'#ecfcd036',.8)
+ }
+ function square(a){return [[-a,-a],[a,-a],[a,a],[-a,a],[-a,-a]].map(([x,z])=>point(x,z))}
+ poly(square(6),'#af8e5944');ctx.setLineDash([5,5]);line(square(6),'#fff0b790',1.4);ctx.setLineDash([]);
+ for(let i=0;i<4;i++){
+  let x=cos(i*PI/2),z=sin(i*PI/2);
+  line([point(x*3,z*3),point(x*6,z*6)],'#fae2a379',u*.88)
+ }
+ line(square(3.7),'#475342',u*.88);line(square(3.7),'#418887',u*.71);line(square(3.7),'#80ced1',u*.09);
+ for(const [x,z] of Object.values(objectives)){if(x||z){disk(x,z,1.15,'#37463299');disk(x,z,1.05,'#e5cf93');disk(x,z,.96,'#967950')}}
+ if($('ghosts').checked){
+  ctx.save();ctx.globalAlpha=.66;
+  const slots=[];
+  for(let x=-13;x<=13;x+=2)for(let z=-13;z<=13;z+=2){
+   if(max(abs(x),abs(z))<7||plan.rows.some(r=>r.x===x&&r.z===z)||rnd()<.16)continue;
+   slots.push({x,z})
+  }
+  slots.sort((a,b)=>(a.x-b.x)*sin(angle)+(a.z-b.z)*cos(angle));
+  for(const {x,z} of slots){const [X,Y]=point(x,z);if(X>-u&&X<w+u&&Y>-u&&Y<h+3*u)city(x,z,null)}
+  ctx.restore()
+ }
+}
+const wall=['#ded3ad','#9b9989','#626f74','#acaa99'],gold=['#ffda71','#bc7822','#9a5c1e','#e9a345'],roof=['#fb6160','#a92438','#701c2c','#da3545'],wood=['#ce905a','#8d5738','#5a382b','#816045'];
+function block(x,z,y,a,b,height,pal,top,shrink=1){
+ const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
+ const ring=(m,n)=>corners.map(([i,j])=>point(x+i*a*m*.5,z+j*b*m*.5,n));
+ const low=ring(1,y),high=ring(shrink,y+height);
+ for(let i=0;i<4;i++){
+ const j=(i+1)%4;
+ if((low[j][0]-low[i][0])*(high[i][1]-low[i][1])-(low[j][1]-low[i][1])*(high[i][0]-low[i][0])>0)
+ poly([low[i],low[j],high[j],high[i]],pal[(i+2)%4],'#1626397a')
+ }
+ if(shrink>.02)poly(high,top,'#2333398a')
+}
+function flag(x,z,y,a,color){
+ const [X,Y]=point(x,z,y);
+ line([[X,Y],[X,Y-a*u]],'#3c3022',max(1,u*.049));const p=Y-a*u;
+ poly([[X,p],[X+a*u*.94,p+.065*a*u],[X+a*u*.7,p+.26*a*u],[X+a*u*.92,p+.51*a*u],[X,p+.44*a*u]],color,'#443529');
+ ellipse(X,p,1.55,1.55,'#f6d799')
+}
+function tower(x,z,a,high,color,keep=false){
+ block(x,z,0,a*1.22,a*1.22,.3,wall,'#bdb8a5');
+ block(x,z,.24,a,a,high,wall,'#ece2c0',.88);
+ if(a>2){
+  block(x,z,high*.5,a,a,.14,gold,'#efbd5c');
+  block(x,z,high*.5+.14,a*.93,a*.93,high*.5,wall,'#e7d5b9',.95)
+ }
+ for(let k of [-1,1])for(let j of [-1,0,1]){
+  const d=j*a*.24;
+  if(k*cos(angle)>0)line([point(x+d,z+k*a*.46,high*.64),point(x+d,z+k*a*.46,high*.82)],'#343143',max(1,.055*a*u));
+  if(k*sin(angle)>0)line([point(x+k*a*.46,z+d,high*.64),point(x+k*a*.46,z+d,high*.82)],'#343143',max(1,.055*a*u))
+ }
+ block(x,z,high,a*1.12,a*1.12,.25,wall,'#d2c8ae');
+ block(x,z,high+.25,a*1.31,a*1.31,.11,gold,'#ffc65f');
+ for(let k=0;k<3;k++){
+  const width=a*(1.29-k*.37);
+  block(x,z,high+.36+k*a*.3,width,width,a*.31,roof,'#8d2027',1-a*.42/width)
+ }
+ for(let i of [-1,1])for(let j of [-1,1]){
+  line([point(x+i*a*.645,z+j*a*.645,high+.36),point(x+i*a*.06,z+j*a*.06,high+.36+a*.89)],'#f8b940',max(.8,u*.055))
+ }
+ block(x,z,high+.36+a*.89,a*.16,a*.16,.21,gold,'#fff198');
+ if(keep)flag(x,z,high+.5+a*.89,a*.68,color);
+}
+function fort(x,z,castle){
+ if(!castle){
+  tower(x,z,1.05,1.17,'#df6750',true);return
+ }
+ block(0,0,0,6.87,6.87,.28,wall,'#ac9f87');
+ block(0,0,.28,6.65,6.65,.18,gold,'#706450');
+ block(0,0,0,3.73,3.73,.27,wall,'#787c7c');
+ let parts=[];
+ for(let s of [-1,1]){
+  for(let j of [-1,1])parts.push([s*2.64,j*2.64,()=>tower(s*2.64,j*2.64,1.24,2.16,'#f0bb57',true)]);
+  for(let q of [0,1]){
+   let X=q?0:2.64*s,Z=q?2.64*s:0;
+   parts.push([X,Z,()=>{
+    block(X,Z,.22,q?4.8:.43,q?.43:4.8,.93,wall,'#e4d8b1');
+    for(let i=-6;i<=6;i++)block(X+(q?i*.37:0),Z+(q?0:i*.37),1.15,.22,.23,.23,wall,'#f5eacb');
+    if(s===1&&q){block(0,2.92,.1,.73,.16,.98,wood,'#dcac6e');block(0,3.02,.08,.5,.1,.78,roof,'#3d3836')}
+   }])
+  }
+ }
+ parts.push([0,0,()=>tower(0,0,2.62,4.15,'#ffb731',true)]);
+ parts.sort((a,b)=>(a[0]-b[0])*sin(angle)+(a[1]-b[1])*cos(angle));parts.forEach(a=>a[2]())
+}
+function city(x,z,color){
+ const active=!!color;
+ const cap=active?[color,'#224670','#174269',color]:['#b7cacc','#798b94','#607579','#a2b9be'];
+ const body=active?wall:['#bdc2b9','#839191','#6a777b','#afb5b0'];
+ disk(x+.08,z+.08,active?1.03:.84,'#26322366');
+ if(active){disk(x,z,.98,'#172337');disk(x,z,.91,color);disk(x,z,.8,'#474345')}
+ const a=active?1.15:.88,b=active?1.26:.87;
+ block(x,z,.05,a*1.2,a*1.2,.24,body,'#817b70');
+ block(x,z,.24,a,a,b,body,'#d9d6ca',.86);
+ const band=active?'#ffd364':'#adbfbb';
+ block(x,z,b+.12,a*1.18,a*1.18,.16,active?gold:body,band);
+ block(x,z,b+.28,a*1.18,a*1.18,.34,cap,color||'#bcd3d6');
+ for(const sign of [-1,1])block(x+sign*a*.39,z,b+.62,a*.29,a*1.18,.17,cap,color||'#d2e2e4');
+ if(active){
+  block(x,z,b+.63,.36,.36,.22,gold,'#ffeea6');
+  for(let j of [-1,1]){let [X,Y]=point(x,z,b*.82);line([[X+j*.24*u,Y],[X+j*.24*u,Y+u*.22]],'#27323b',max(1,u*.085))}
+ }
+}
+function camp(r){city(r.x,r.z,r.color)}
+function terrain(){
+ land();
+ const objects=Object.entries(objectives).map(([key,[x,z]])=>({x,z,draw:()=>fort(x,z,key==='Castle')}));
+ for(let r of plan.rows)objects.push({x:r.x,z:r.z,draw:()=>camp(r)});
+ objects.sort((a,b)=>(a.x-b.x)*sin(angle)+(a.z-b.z)*cos(angle)).forEach(o=>o.draw());
+}
+let tags=[];
+function label(text,x,y,color,record,small=false){
+ const mobile=w<560,sz=mobile?(small?10:12):(small?12:14);
+ fx.font='bold '+sz+'px sans-serif';fx.textAlign='center';fx.textBaseline='middle';
+ let a=fx.measureText(text).width+(mobile?13:21),b=sz+(small?8:12);
+ if(x<-a/2||x>w+a/2||y<-b||y>h+b)return;
+ x=clamp(x,a/2+4,w-a/2-4);y=clamp(y,b/2+5,h-b/2-5);
+ const clear=(xx,yy)=>xx>a/2&&xx<w-a/2&&yy>b/2&&yy<h-b/2&&!tags.some(t=>abs(xx-t.x)<(a+t.a)/2+2&&abs(yy-t.y)<(b+t.b)/2+2);
+ if(!clear(x,y)){
+  search:for(let radius=3;radius<100;radius+=3){
+   for(let k=0;k<16;k++){
+    const xx=x+radius*cos(k*PI/8),yy=y+radius*sin(k*PI/8);
+    if(clear(xx,yy)){x=xx;y=yy;break search}
+   }
+  }
+ }
+ tags.push({x,y,a,b});
+ fx.fillStyle='#09131ef2';fx.strokeStyle=color;fx.lineWidth=record?1.6:1;
+ fx.beginPath();fx.roundRect(x-a/2,y-b/2,a,b,6);fx.fill();fx.stroke();fx.fillStyle=color;fx.fillText(text,x,y+1)
+}
+function route(r,state,now){
+ const [tx,tz]=objectives.Castle,p=point(r.x,r.z,.35),q=point(tx,tz,.6),dx=q[0]-p[0],dy=q[1]-p[1],len=hypot(dx,dy);
+ if(len<1)return;
+ const inset=min(.4,3.12*u/len),from=min(.17,u/len*.7);
+ const pt=f=>{const a=from+f*(1-inset-from);return [p[0]+dx*a,p[1]+dy*a]};
+ let curve=Array.from({length:37},(_,i)=>pt(i/36));
+ if(state?.key==="back")curve.reverse();let hot=hover===r.id;
+ line(curve,'#06132290',hot?7:5,fx);fx.setLineDash([3,5]);fx.lineDashOffset=-now/62;line(curve,r.color,hot?3.8:2.5,fx);fx.setLineDash([]);
+ const B=curve.at(-1),A=curve.at(-2),ang=Math.atan2(B[1]-A[1],B[0]-A[0]);
+ fx.save();fx.translate(...B);fx.rotate(ang);fx.fillStyle=r.color;path(fx,[[3,0],[-10,5],[-7,0],[-10,-5]]);fx.fill();fx.restore();
+ const back=state?.key==="back";
+ if(back||state?.key==="march"){
+ const pos=pt(back?1-state.progress:state.progress);ellipse(...pos,9,9,r.color+'77',fx);ellipse(...pos,5,5,r.color,fx);ellipse(...pos,2.8,2.8,'white',fx)
+ }
+}
+let placing=false,markers=[];
+function placeMode(on){
+ placing=on;$('newMark').textContent=on?'Cancel placement':'+ Marker';
+ wrap.classList.toggle('placing',on)
+}
+$('newMark').onclick=()=>placeMode(!placing);
+$('ghosts').onchange=()=>dirty=true;
+function editMark(id,x,z){
+ const old=room.markers?.[id],can=coordinator&&!live&&!preview;
+ if(!can){if(old)box(old.type,'<p style="overflow-wrap:anywhere">'+esc(old.text)+'</p>');return}
+ box(old?'Edit tactical marker':'New tactical marker',
+ '<form id="markForm" class="stack"><label>Type<select id="markKind">'+['Formation','Orders','March time'].map(v=>option(v,v,old?.type)).join('')+'</select></label><label>Message<input id="markText" required maxlength="100" placeholder="e.g. Defense 60/20/20" value="'+esc(old?.text||'')+'"></label><button class="primary" id="markSave">Save marker</button>'+(old?'<button type="button" class="danger" id="markDelete">Delete marker</button>':'')+'</form>');
+ $('markForm').onsubmit=e=>{
+  e.preventDefault();const text=$('markText').value.trim(),type=$('markKind').value;
+  if(!text)return fail(Error('Enter a message.'));
+  const key=id||uid();
+  run(async()=>{await change(d=>{
+   d.markers??={};
+   if(id&&!d.markers[id])throw Error('Marker already removed.');
+   d.markers[key]={...(d.markers[key]||{x,z}),text,type}
+  },true);$('modal').close()})
+ };
+ if(old)$('markDelete').onclick=()=>run(async()=>{await change(d=>{if(d.markers)delete d.markers[id]},true);$('modal').close()})
+}
+function makeMarkers(){
+ placeMode(false);
+ markers=Object.entries(room.markers||{}).map(([id,m])=>{
+  const el=document.createElement('button');el.className='mapNote';el.dataset.marker=id;
+  const title=document.createElement('strong'),body=document.createElement('div');
+  title.textContent=m.type;body.textContent=m.text;el.append(title,body);el.dataset.tip=m.type+' · '+m.text;
+  el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();editMark(id)}};
+  $('pins').append(el);return {id,el,...m}
+ })
+}
+function drawMarkers(){
+ for(const m of markers){
+  const pt=drag?.note===m&&drag.moved?drag.pt:point(m.x,m.z);
+  const a=m.el.offsetWidth,b=m.el.offsetHeight;
+  let x=clamp(pt[0],a/2+4,w-a/2-4),y=clamp(pt[1]-b/2-10,b/2+4,h-b/2-4);
+  for(let j=0;j<8;j++){
+   if(!tags.some(q=>abs(q.x-x)<(q.a+a)/2+2&&abs(q.y-y)<(q.b+b)/2+2))break;
+   y+=y>b*1.55?-(b+4):b+4
+  }
+  m.el.style.left=x+'px';m.el.style.top=y+'px';
+  line([pt,[x,y]],'#6b4327',3,fx);line([pt,[x,y]],'#ffe496',1.5,fx);
+  ellipse(...pt,5,5,'#593d23',fx);ellipse(...pt,3,3,'#ffd35b',fx);
+  tags.push({x,y,a,b})
+ }
+}
+function mode(useGrid){
+ placeMode(false);$("battleTools").hidden=useGrid;$("newMark").hidden=!coordinator||live||!!preview;
+ $('cityKey').hidden=useGrid;wrap.classList.toggle('timed',!!preview||live);grid=useGrid;wrap.hidden=grid;$('board').hidden=!grid;
+ $('gridBtn').setAttribute('aria-pressed',grid);$('sceneBtn').setAttribute('aria-pressed',!grid);
+ if(grid)stop();
+ $('preview').hidden=grid||live;
+ $('instructions').textContent=grid?gridText:preview?'Local rehearsal · 4× speed · Rally fill skipped. Drag the slider to replay.':(coordinator&&!live?'Drag cities or markers to move. Tap a city to edit. ':'Tap a city for details. ')+'Drag terrain to rotate. '+(live?'Timers show launch, then current stage.':'');
+ dirty=true
+}
+let gridText='';
+function refresh(){
+ preview=null;drag=null;hover=null;gridText=$('instructions').textContent;
+ $('rehearse').hidden=true;$('preview').textContent='▷ Preview rallies';
+ $('pins').replaceChildren();makeMarkers();
+ plan.rows=roster.filter(p=>p.tile).map(p=>{
+  const [row,col]=p.tile.split(',').map(Number),pin=document.createElement('button');
+  pin.style.setProperty('--flag',p.team==='A'?'#86d7ff':color(p.team));pin.className='pin'+(p.id===mine?' mine':'');pin.dataset.id=p.id;pin.dataset.name=p.name;pin.style.setProperty('--team',color(p.team));
+  const order=seq.entries.filter(e=>!e.defender).findIndex(e=>e.id===p.id);
+  const badge=document.createElement('i'),clock=document.createElement('span');
+  badge.className='launchOrder';badge.textContent=order>=0?order+1:initials(p);
+  pin.append(badge,clock);$('pins').append(pin);
+  const key=document.createElement('button'),name=document.createElement('b'),time=document.createElement('small');
+  key.style.setProperty('--team',p.team==='A'?'#86d7ff':color(p.team));
+  name.textContent=p.name;time.textContent=timeLabel(p);key.dataset.id=p.id;
+  key.append(badge.cloneNode(true),name,time);
+  key.onclick=()=>openPlayer(p);
+  for(const el of [pin,key]){
+   el.onpointerenter=el.onfocus=()=>hover=p.id;
+   el.onpointerleave=el.onblur=()=>hover=null
+  }
+  pin.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openPlayer(p)}};
+  return {...p,key,order:order<0?Infinity:order,x:(col-6.5)*2,z:(row-6.5)*2,color:p.team==='A'?'#75ceff':color(p.team),pin,clock}
+ });
+ $('cityKey').replaceChildren(...[...plan.rows].sort((a,b)=>a.order-b.order).map(r=>r.key));
+ mode(grid)
+}
+function stop(){preview=null;$('rehearse').hidden=true;$('preview').textContent='▷ Preview rallies';modeText()}
+function modeText(){if(!grid)mode(false)}
+$('gridBtn').onclick=()=>mode(true);$('sceneBtn').onclick=()=>mode(false);
+$('preview').onclick=()=>{
+ if(preview)return stop();
+ if(!plan.rows.some(r=>seq.entries.some(e=>e.id===r.id)))return toast('Place a timed leader first.');
+ if(problems(room,seq).blocking.length)return toast('Resolve the timing issues first.');
+ const s={...seq,fill:0},end=max(...s.entries.map(e=>lands(s,e)+e.marchMs));
+ preview={s,end,t:0,last:performance.now(),playing:true};
+ $('pauseSim').textContent='Pause';$('preview').textContent='× End preview';$('seek').max=end;$('seek').value=0;$('rehearse').hidden=false;mode(false)
+};
+$('seek').oninput=e=>{preview.t=+e.target.value;preview.playing=false;$('pauseSim').textContent='Play'};
+$('pauseSim').onclick=()=>{if(preview.t>=preview.end)preview.t=0;preview.playing=!preview.playing;$('pauseSim').textContent=preview.playing?'Pause':'Play'};
+function paint(ms){
+ if(grid||!visible||tab!=='castle'||!seq||document.hidden||!can.clientWidth)return;
+ if(can.clientWidth!==w)resize();
+ if(!dirty&&ms-last<40)return;last=ms;
+ if(dirty){view();terrain();dirty=false}
+ if(preview){
+  if(preview.playing)preview.t=min(preview.end,preview.t+4*(ms-preview.last));
+  preview.last=ms;
+  if(preview.t>=preview.end){preview.playing=false;$('pauseSim').textContent='Replay'}
+  $('seek').value=preview.t;$('simTime').textContent='T+'+formatMs(preview.t)
+ }
+ fx.clearRect(0,0,w,h);fx.lineCap='round';tags=[];
+ const s=preview?.s||seq,t=preview?.t??now(),active=preview||live;
+ let held='';
+ for(const r of plan.rows){
+  r.pin.classList.toggle('lit',r.id===hover);r.key.classList.toggle('lit',r.id===hover);
+  const [tx,ty]=point(r.x,r.z);
+  tags.push({x:tx,y:ty-u*.72,a:u*2.12,b:u*2.98});
+  if(hover===r.id){
+   fx.beginPath();fx.ellipse(tx,ty,u*1.15,u*.86,0,0,2*PI);fx.strokeStyle='#fff';fx.lineWidth=2;fx.stroke()
+  }
+  const e=s.entries.find(e=>e.id===r.id);
+  let state=null,caption=timeLabel(r),ink='#fff',desc='March '+caption;
+  if(e&&active){
+   state=current(s,e,t);
+   if(preview){
+    const bar=segments(s,e,true).find(b=>b.r>t);
+    if(bar)state={key:bar.key,left:bar.r-t,progress:Number.isFinite(bar.r)?(t-bar.l)/(bar.r-bar.l):1}
+   }
+   const wait=e.launchAt-t;
+   caption=wait>0?formatMs(wait):!e.defender&&wait>-1000?'GO!':Number.isFinite(state.left)?formatMs(state.left):state.key==='hold'?'Hold':'Home';
+   desc=wait>0?'Launch in '+caption:status(state);
+   ink=wait>0?(wait<=3000?'#ffdb81':'#fff'):caption==='GO!'?'#62ffb8':stages[state.key][1];
+   if(state.key==='hold')held='Team '+r.team+' · In Castle';
+  }
+  if(e&&!['home','hold'].includes(state?.key))route(r,state,ms);
+  if(state){
+   const [X,Y]=point(r.x,r.z),fraction=e.launchAt>t?(t-s.startedAt)/(e.launchAt-s.startedAt):state.progress;
+   fx.beginPath();fx.ellipse(X,Y,u*1.05,u*.84,0,-PI/2,-PI/2+2*PI*clamp(fraction,0,1));fx.strokeStyle=ink;fx.lineWidth=w>500?3:2;fx.stroke();
+  }
+  if(r.clock.textContent!==caption||r.desc!==desc){
+   r.clock.textContent=caption;r.desc=desc;r.clock.style.color=ink;r.pin.setAttribute('aria-label',r.name+' · Team '+r.team+' · '+desc+' · '+posLabel(r.tile));
+  }
+ }
+ for(const [key,[x,z]] of Object.entries(objectives)){
+  const [X,Y]=point(x,z);
+  label(key==='Castle'?(live?$('holder').textContent:held||'CASTLE'):key,X,Y+u*(key==='Castle'?4.05:Y<cy-3*u?-3.5:1.1),key==='Castle'?'#ffdb93':'#fff',null,true)
+ }
+ for(const r of [...plan.rows].sort((a,b)=>point(a.x,a.z)[1]-point(b.x,b.z)[1])){
+  const [X,Y]=point(r.x,r.z),a=r.pin.offsetWidth,b=r.pin.offsetHeight;
+  const reserved=[...tags,{x:cx,y:cy-u,a:u*6.4,b:u*6.5},{x:w-30,y:30,a:46,b:46},{x:w-28,y:h-63,a:42,b:114}];
+  if(preview)reserved.push({x:w/2,y:h-30,a:w,b:60});
+  // Search outward from the city, keeping the whole badge clear of every player.
+  const dir=Math.atan2(Y-cy,X-cx);
+  let x,y,best=Infinity;
+  for(let ring=0;ring<13;ring++){
+   const radius=1.15*u+min(a,b)/2+ring*max(6,b*.42);
+   if(radius>best)break;
+   for(let step=-12;step<12;step++){
+    const theta=dir+step*PI/12;
+    const xx=clamp(X+radius*cos(theta),a/2+3,w-a/2-3),yy=clamp(Y-.7*u+radius*sin(theta),b/2+3,h-b/2-3);
+    const score=radius+abs(step)*3;
+    if(score>=best||reserved.some(q=>abs(xx-q.x)<(a+q.a)/2+2&&abs(yy-q.y)<(b+q.b)/2+2))continue;
+    best=score;x=xx;y=yy
+   }
+  }
+  r.pin.style.visibility=x==null?'hidden':'visible';
+  const keyTime=r.key.querySelector('small'),shown=active?r.clock.textContent:timeLabel(r);
+  if(keyTime.textContent!==shown)keyTime.textContent=shown;
+  if(x==null)continue;
+  tags.push({x,y,a,b});
+  const dx=x-X,dy=y-Y+u*.7,d=max(1,hypot(dx,dy));
+  const stem=[[X+dx*u*.83/d,Y-u*.7+dy*u*.83/d],[x,y]];
+  line(stem,'#0c182b',3,fx);line(stem,r.color,1.4,fx);
+  r.pin.style.left=x+'px';r.pin.style.top=y+'px';
+ }
+ drawMarkers();
+ if(drag?.r&&drag.moved){
+  const k=tileAt(drag.pt),ok=free(k,drag.r.id);
+  const [row,col]=k.split(',').map(Number);
+  const corners=[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([a,b])=>point(2*col-13+a,2*row-13+b));
+  line(corners,ok?'#91ffbf':'#ff564d',3,fx);
+  label(ok?posLabel(k):'Unavailable',drag.pt[0],drag.pt[1]-24,ok?'#91ffbf':'#ff9885',null,true)
+ }
+}
+function xy(e){const b=wrap.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]}
+function tileAt(p){const [x,z]=world(...p);return floor(z/2+7)+','+floor(x/2+7)}
+function free(k,id){return tileOK(k)&&!roster.some(p=>p.id!==id&&p.tile===k)}
+function move(id,tile){
+ if(!free(tile,id))return toast('Choose an empty tile outside the castle.');
+ run(()=>change(d=>{if(!d.players[id])throw Error('Player removed');put(d,id,{...d.players[id],tile})},true))
+}
+function openPlayer(p){if(coordinator&&!live&&!preview)edit(p.id);else details(p)}
+function hit(e,p){
+ const pin=e.target.closest('.pin');
+ if(pin)return plan.rows.find(r=>r.id===pin.dataset.id);
+ let nearest=null,best=1.13*u;
+ for(const r of plan.rows){
+  const [x,y]=point(r.x,r.z,.91),dist=hypot(x-p[0],y-p[1]);
+  if(dist<best){nearest=r;best=dist}
+ }
+ return nearest
+}
+wrap.onpointerdown=e=>{
+ if(e.target!==fcan&&!e.target.closest('.pin,.mapNote')||drag||e.button!==0)return;
+ const pt=xy(e),note=markers.find(m=>m.el===e.target.closest('.mapNote')),r=note?null:hit(e,pt);
+ drag={note,id:e.pointerId,pt,start:pt,r,angle,tilt,moved:false,move:!!(r||note)&&coordinator&&!live&&!preview};
+ wrap.setPointerCapture(e.pointerId)
+};
+wrap.onpointermove=e=>{
+ if(!drag||drag.id!==e.pointerId)return;
+ const pt=xy(e),dx=pt[0]-drag.start[0],dy=pt[1]-drag.start[1];
+ if(!drag.moved&&hypot(dx,dy)<5)return;
+ drag.pt=pt;drag.moved=true;
+ if(!drag.move){drag.note=null;drag.r=null;angle=drag.angle+dx/w*5;tilt=clamp(drag.tilt+dy/h,.52,1.23);dirty=true}
+};
+wrap.onpointerup=e=>{
+ if(!drag||drag.id!==e.pointerId)return;
+ const d=drag;drag=null;dirty=true;
+ const k=tileAt(xy(e));
+ if(d.note){
+  const id=d.note.id;
+  if(!d.moved)return editMark(id);
+  if(d.move){
+   const [x,z]=world(...xy(e));
+   run(()=>change(v=>{if(v.markers?.[id])Object.assign(v.markers[id],{x,z})},true))
+  }
+  return
+ }
+ if(!d.moved&&placing){placeMode(false);editMark(null,...world(...xy(e)));return}
+ if(d.moved){if(d.move)move(d.r.id,k);return}
+ if(d.r)return openPlayer(d.r);
+ if(coordinator&&!live&&!preview&&free(k))edit('',k)
+};
+wrap.onpointercancel=()=>{drag=null;dirty=true};
+wrap.ondragover=e=>{if(coordinator&&!live&&!preview)e.preventDefault()};
+wrap.ondrop=e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');if(coordinator&&!live&&!preview&&room.players[id])move(id,tileAt(xy(e)))};
+function scale(n){zoom=clamp(zoom*n,.68,1.95);dirty=true}
+$('closer').onclick=()=>scale(1.16);$('farther').onclick=()=>scale(1/1.16);
+$('centerMap').onclick=()=>{angle=.74;tilt=.8;zoom=1;dirty=true};
+return {paint,refresh,stop}
+})();
+
+function frame(ms){requestAnimationFrame(frame);if(visible&&!document.hidden){tick();grounds.paint(ms)}}
+requestAnimationFrame(frame);
+</script>
+</body></html>
