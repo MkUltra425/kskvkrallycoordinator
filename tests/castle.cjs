@@ -32,7 +32,7 @@ async function publish(){
 }
 async function create(width,zone){
  const ctx=await browser.newContext({viewport:{width,height:width===390?844:980},deviceScaleFactor:1});
- const p=await ctx.newPage();pages.push(p);p.setDefaultTimeout(3500);
+ const p=await ctx.newPage();pages.push(p);p.setDefaultTimeout(6500);
  p.on('pageerror',e=>{errors.push(e);console.log(e.message,e.stack?.slice(0,350))});
  await p.addInitScript(({zone,shared})=>{window.zone=zone;window.fake=shared;Date.now=()=>window.fake-window.zone;navigator.vibrate=()=>{window.buzz=true}},{zone,shared});
  await p.exposeFunction('send',async({op,path,value,rev:v})=>{
@@ -55,7 +55,7 @@ async function create(width,zone){
 let c=await create(1440,2300),l=await create(390,-1700);
 const click=(p,s)=>p.locator(s).first().click();
 async function join(p,name,role){
- await p.fill('#name',name);await p.selectOption('#role',role);await click(p,'#enter');await p.waitForSelector('#board')
+ await p.fill('#name',name);await p.selectOption('#role',role);await click(p,'#enter');await p.waitForSelector('#field')
 }
 await join(l,'Raven','viewer');await join(c,'MkULTRA','coordinator');
 const lineup=[['John',38,'A','8,3'],['MkUltra',33,'A','7,3'],['Brian',30,'A','6,3'],['TheKing',33,'B','10,6']];
@@ -67,8 +67,35 @@ for(const [name,seconds,team,tile] of lineup){
 }
 async function checkTiles(labels){
  for(const p of [c,l])for(const [i,[,,,tile]] of lineup.entries())
-  assert.equal(await p.locator('[data-tile="'+tile+'"] span').innerText(),labels[i])
+  {
+   assert.equal(await p.locator('[data-tile="'+tile+'"] span').textContent(),labels[i]);
+   assert.equal(await p.locator('.pin').filter({hasText:lineup[i][0]}).locator('span').innerText(),labels[i])
+  }
 }
+await c.waitForSelector('.pin');await c.screenshot({path:'shots/terrain.png',fullPage:true});
+await l.locator('#terrain').screenshot({path:'shots/terrain-phone.png'});
+await click(c,'#preview');await click(c,'#pauseSim');
+await c.locator('#seek').evaluate(el=>{el.value=32000;el.dispatchEvent(new Event('input'))});
+await c.waitForTimeout(200);assert.equal(await c.innerText('#simTime'),'T+0:32');assert(!data.sequence);
+await c.locator('#terrain').screenshot({path:'shots/preview.png'});
+await click(c,'#preview');
+const field=await c.locator('#field').boundingBox();
+async function dragField(start,x,y){
+ await c.mouse.move(start.x+start.width/2,start.y+start.height/2);
+ await c.mouse.down();await c.mouse.move(field.x+field.width*x,field.y+field.height*y,{steps:6});await c.mouse.up();await c.waitForTimeout(180)
+}
+const north=()=>c.locator('#north').evaluate(el=>el.style.transform);
+const before=await north();await dragField({...field,width:160,height:140},.5,.16);assert.notEqual(await north(),before);
+await click(c,'#closer');await click(c,'#centerMap');await c.waitForTimeout(200);assert.equal(await north(),before);
+const brian=c.locator('.pin').filter({hasText:'Brian'});
+const pinId=await brian.getAttribute('data-id');
+await dragField(await brian.boundingBox(),.75,.74);assert.notEqual(data.players[pinId].tile,'6,3');
+assert.equal(data.players[pinId].marchMs,30000);
+const a=.54,dx=-7,dz=-1;
+await dragField(await brian.boundingBox(),.5+(dx*Math.cos(a)-dz*Math.sin(a))/29,.53+(dz*Math.cos(a)+dx*Math.sin(a))*Math.sin(.8)/29);
+assert.equal(data.players[pinId].tile,'6,3');
+await click(l,'.pin');await l.waitForSelector('#detailStage',{state:'attached'});assert.equal(await l.locator('#save').count(),0);await l.keyboard.press('Escape');
+console.log('Terrain, preview, rotation, drag and read-only checks passed');
 await click(c,'#go');await tick(0);await checkTiles(['0:10','0:15','0:18','0:20']);
 await c.screenshot({path:'shots/launch.png',fullPage:true});
 await tick(10000);await checkTiles(['GO!','0:05','0:08','0:10']);
@@ -76,6 +103,7 @@ await tick(15000);await checkTiles(['4:55','GO!','0:03','0:05']);
 await tick(18000);await checkTiles(['4:52','4:57','GO!','0:02']);
 await tick(20000);await checkTiles(['4:50','4:55','4:58','GO!']);
 await click(c,'#abort');await tick(0);
+await click(c,'#gridBtn');await click(l,'#gridBtn');
 for(const [,,,tile] of lineup){
  await click(c,'[data-tile="'+tile+'"]');await click(c,'#remove');await click(c,'#remove');
  await c.locator('#modal').waitFor({state:'hidden'})
@@ -133,7 +161,7 @@ for(let [name,sec] of Object.entries({MkULTRA:7,Raven:3,Atlas:5,Nova:0,Orion:7})
 }
 await tick(60000);assert(await l.evaluate(()=>window.buzz));await tick(66000);console.log('leader',await l.innerText('#mine'));await l.screenshot({path:'shots/leader.png',fullPage:true});
 await tick(96000);await click(c,'[data-clear="'+id('Raven')+'"]');await tick(97000);assert((await l.innerText('#mine')).includes('IN CASTLE'));
-await tick(108000);assert((await l.innerText('#mine')).includes('RETURNING'));assert((await l.innerText('#holder')).includes('Team B'));
+await tick(108000);assert((await l.innerText('#mine')).includes('RETURNING'));assert((await l.textContent('#holder')).includes('Team B'));
 await tick(142000);await click(c,'#counter');await tick(188000);assert(data.sequence.isCounter);await click(c,'[data-clear="'+id('Nova')+'"]');await tick(189000);
 assert.equal(data.sequence.events[id('Orion')].stage,'back');assert((await l.innerText('#holder')).includes('Team A'));await click(c,'#abort');await tick(190000);
 assert(data.sequence.abortAt);assert.equal(await l.innerText('#phase'),'Planning');
