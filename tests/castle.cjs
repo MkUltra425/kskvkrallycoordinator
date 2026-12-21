@@ -69,11 +69,21 @@ async function checkTiles(labels){
  for(const p of [c,l])for(const [i,[,,,tile]] of lineup.entries())
   {
    assert.equal(await p.locator('[data-tile="'+tile+'"] span').textContent(),labels[i]);
-   assert.equal(await p.locator('.pin').filter({hasText:lineup[i][0]}).locator('span').innerText(),labels[i])
+   assert.equal(await p.locator('.pin[data-name="'+lineup[i][0]+'"]').locator('span').innerText(),labels[i])
   }
 }
 await c.waitForSelector('.pin');await c.screenshot({path:'shots/terrain.png',fullPage:true});
 await l.locator('#terrain').screenshot({path:'shots/terrain-phone.png'});
+assert.equal(await c.innerText('.pin[data-name="John"] .launchOrder'),'1');
+assert.equal(await c.innerText('.pin[data-name="TheKing"] .launchOrder'),'4');
+assert.equal(await l.innerText('.pin[data-name="John"] b'),'JO');
+await click(l,'#closer');await click(l,'#closer');await l.waitForTimeout(250);
+assert.equal(await l.innerText('.pin[data-name="John"] b'),'John');await click(l,'#centerMap');
+await click(c,'#ghosts');await click(c,'#ghosts');
+await click(c,'#newMark');await c.locator('#routes').click({position:{x:440,y:154}});
+await c.fill('#markText','Defense · 60/20/20');await click(c,'#markSave');
+await l.waitForSelector('.mapNote');await click(l,'.mapNote');assert.equal(await l.locator('#markSave').count(),0);
+await l.keyboard.press('Escape');
 await click(c,'#preview');await click(c,'#pauseSim');
 await c.locator('#seek').evaluate(el=>{el.value=32000;el.dispatchEvent(new Event('input'))});
 await c.waitForTimeout(200);assert.equal(await c.innerText('#simTime'),'T+0:32');assert(!data.sequence);
@@ -84,6 +94,13 @@ async function dragField(start,x,y){
  await c.mouse.move(start.x+start.width/2,start.y+start.height/2);
  await c.mouse.down();await c.mouse.move(field.x+field.width*x,field.y+field.height*y,{steps:6});await c.mouse.up();await c.waitForTimeout(180)
 }
+const oldX=Object.values(data.markers)[0].x;
+await dragField(await c.locator('.mapNote').boundingBox(),.74,.65);
+assert.notEqual(oldX,Object.values(data.markers)[0].x);
+await click(c,'.mapNote');await c.fill('#markText','New orders');await click(c,'#markSave');
+await l.waitForFunction(()=>document.querySelector('.mapNote')?.textContent.includes('New orders'));
+await click(c,'.mapNote');await click(c,'#markDelete');await l.waitForSelector('.mapNote',{state:'detached'});
+console.log('Marker sync, edits, dragging, deletion, launch order and zoom passed');
 const north=()=>c.locator('#north').evaluate(el=>el.style.transform);
 const before=await north();await dragField({...field,width:160,height:140},.5,.16);assert.notEqual(await north(),before);
 await click(c,'#closer');await click(c,'#centerMap');await c.waitForTimeout(200);assert.equal(await north(),before);
@@ -91,7 +108,7 @@ const brian=c.locator('.pin').filter({hasText:'Brian'});
 const pinId=await brian.getAttribute('data-id');
 await dragField(await brian.boundingBox(),.75,.74);assert.notEqual(data.players[pinId].tile,'6,3');
 assert.equal(data.players[pinId].marchMs,30000);
-const a=.54,dx=-7,dz=-1;
+const a=.74,dx=-7,dz=-1;
 await dragField(await brian.boundingBox(),.5+(dx*Math.cos(a)-dz*Math.sin(a))/29,.53+(dz*Math.cos(a)+dx*Math.sin(a))*Math.sin(.8)/29);
 assert.equal(data.players[pinId].tile,'6,3');
 await click(l,'.pin');await l.waitForSelector('#detailStage',{state:'attached'});assert.equal(await l.locator('#save').count(),0);await l.keyboard.press('Escape');

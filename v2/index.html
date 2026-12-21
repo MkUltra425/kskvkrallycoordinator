@@ -119,6 +119,17 @@ dialog .row label{flex:1}.err{color:#ff9898}#flash{position:sticky;top:6px;z-ind
 @media(max-width:720px){#mapmode button{font-size:12px;padding:5px 8px}.pin{font-size:11px;padding:2px 5px}.pin span{font-size:11px}}
 #pins .pin{display:block;color:var(--flag);line-height:1.24;font-size:clamp(11px,1vw,14px)}
 #pins .pin span{display:inline;margin-left:6px}
+#battleTools{display:flex;align-items:center;justify-content:space-between;margin-top:10px;gap:6px}
+#battleTools label{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted)}
+#ghosts{width:16px;height:16px;margin:0}
+.launchOrder{display:inline-grid;place-items:center;background:linear-gradient(#ffed93,#e49524);border:1px solid #fff3a4;border-radius:50%;color:#492a10;text-shadow:0 1px #ffdf86;font:bold 12px sans-serif;width:18px;height:18px;margin-right:5px}
+.mapNote{position:absolute;pointer-events:auto;touch-action:none;transform:translate(-50%,-50%);text-align:left;font-size:12px;padding:6px 9px;max-width:42%;box-shadow:0 2px 6px #19210060;cursor:grab}
+#pins .mapNote,#pins .mapNote:hover{background:#fff8eb;border:1px solid #895727;color:#3b2e21}
+.mapNote strong{font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:#955415}
+.mapNote div{max-width:160px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#field.placing #routes{cursor:crosshair}
+#field.placing:before{content:'Tap map to place marker';position:absolute;z-index:4;top:8px;left:8px;pointer-events:none;background:#102032;color:#ffdb85;padding:8px;border-radius:6px;font-size:12px}
+@media(max-width:520px){#mapmode button{padding:6px;font-size:11px}#pins .pin{padding:3px}.launchOrder{font-size:10px;width:14px;height:14px;margin-right:3px}#pins .pin span{margin-left:3px}}
 </style></head><body>
 <header><div class="wrap row"><div class="brand"><svg class="emblem" viewBox="0 0 40 44"><path d="M3 6 20 2l17 4v16q0 11-17 20Q3 33 3 22Z" fill="#1b335c"/><path fill="currentColor" stroke="none" d="M9 12h5v4h4v-4h4v4h4v-4h5v8l-3 2v8l-6 4v-7a2 2 0 1 0-4 0v7l-6-4v-8l-3-2Z"/></svg>Rally Coordinator <span class="badge">V2</span></div>
 <div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
@@ -136,15 +147,15 @@ dialog .row label{flex:1}.err{color:#ff9898}#flash{position:sticky;top:6px;z-ind
 <div id="flash" role="status"></div><div id="notice"></div>
 <div id="layout" class="layout">
 <section class="panel" id="terrain"><div class="row"><h2>Castle View</h2><div class="tools"><span id="placed" class="sub"></span><button id="clear" class="mini">Clear map</button></div></div>
-<div id="mapmode"><button id="sceneBtn">Terrain</button><button id="gridBtn">Grid</button><button id="preview">▷ Preview rallies</button></div>
+<div id="mapmode"><button id="sceneBtn">Battlefield</button><button id="gridBtn">Grid</button><button id="preview">▷ Preview rallies</button></div>
 <div id="field">
-<canvas id="land"></canvas><canvas id="routes" aria-label="Castle grounds. Drag to rotate or move player banners."></canvas>
+<canvas id="land"></canvas><canvas id="routes" aria-label="Castle grounds. Drag to rotate or move cities."></canvas>
 <div id="pins"></div>
 <div id="bearing"><div id="north">N<br>▲</div></div>
 <div id="camera"><button id="closer" aria-label="Zoom in">+</button><button id="farther" aria-label="Zoom out">−</button><button id="centerMap" aria-label="Reset camera">◎</button></div>
 <div id="rehearse" hidden><button id="pauseSim">Pause</button><input type="range" id="seek" aria-label="Preview time" min="0" step="100"><output id="simTime"></output></div>
 </div>
-<div id="board"></div><div id="legend" class="key"></div><p id="instructions" class="sub" style="margin-top:9px"></p></section>
+<div id="battleTools"><label><input type="checkbox" id="ghosts" checked> Show sample cities</label><button class="mini" id="newMark">+ Marker</button></div><div id="board"></div><div id="legend" class="key"></div><p id="instructions" class="sub" style="margin-top:9px"></p></section>
 <div id="overview"><section id="timeline" class="panel"></section>
 <div id="side"></div></div></div>
 <section id="list" class="panel" hidden></section>
@@ -295,7 +306,7 @@ const rel=(s,t)=>Number.isFinite(t)?'T+'+formatMs(t-s.startedAt):'Open';
 const eventCode=s=>JSON.stringify([s?.key,s?.abortAt,s?.handoffAt,Object.entries(s?.events||{}).filter(([,v])=>v.clearedAt).map(([k])=>k)]);
 function receive(data){
  room=norm(data);$('members').textContent=local?'Local demo':Object.keys(room.members||{}).length+' online';
- const key=JSON.stringify([room.players,room.teams,room.settings,eventCode(room.sequence)]);
+ const key=JSON.stringify([room.players,room.teams,room.settings,room.markers,eventCode(room.sequence)]);
  if(key!==signature){signature=key;render()}
 }
 async function change(mut,onlyPlan=false){
@@ -656,7 +667,7 @@ $('flash').onclick=e=>{
 const grounds=(()=>{
 const {PI,sin,cos,hypot,max,min,abs,floor,round,exp}=Math,clamp=(x,a,b)=>max(a,min(b,x));
 const can=$('land'),ctx=can.getContext('2d'),fcan=$('routes'),fx=fcan.getContext('2d'),wrap=$('field');
-let w,h,u,cx,cy,angle=.54,zoom=1,tilt=.8,dpr=1,dirty=true,drag=null,hover=null,preview=null,grid=false,plan={rows:[]},last=-100;
+let w,h,u,cx,cy,angle=.74,zoom=1,tilt=.8,dpr=1,dirty=true,drag=null,hover=null,preview=null,grid=false,plan={rows:[]},last=-100;
 function view(){
  u=w/29*zoom;cx=w/2;cy=h*.53;
  $('north').style.transform='rotate('+angle+'rad)';
@@ -681,63 +692,47 @@ function ellipse(x,y,a,b,col,c=ctx){c.beginPath();c.ellipse(x,y,a,b,0,0,2*PI);c.
 function disk(x,z,r,col){let p=point(x,z);ellipse(...p,u*r,u*r*sin(tilt),col)}
 let seed=71;
 function rnd(){seed=Math.imul(1664525,seed)+1013904223|0;return (seed>>>0)/4294967296}
-const choose=a=>a[floor(rnd()*a.length)];
-const river=z=>-13.2+1.45*sin(z*.34)+.44*cos(.86*z);
-const trees=[],hills=[],grit=[],patch=[];
-for(let i=0;i<19000;i++){
- const x=rnd()*66-33,z=rnd()*66-33,r=hypot(x,z),bank=abs(x-river(z));
- const density=sin(x*.71+cos(z))+cos(z*.59-x*.22)+.56*sin(z*1.9+x*.21);
- if(bank>1.25&&r>7.6&&abs(x)>1&&abs(z)>1&&density+(r>12?.85:-.3)>1.01&&rnd()<.68)
- trees.push({x,z,a:.42+rnd()*.92,v:rnd()});
- if(r>13.6&&bank>2.4&&density>.88&&rnd()<.175)hills.push({x,z,a:1+rnd()*2.7})
+
+const grit=[],patch=[];
+for(let i=0;i<7500;i++){
+ const x=rnd()*54-27,z=rnd()*54-27;
  grit.push([x,z,rnd(),rnd()]);
- if(i<2300)patch.push([x,z,rnd()*2+.35,rnd()]);
-}
-function stream(size,color,delta=0){
- let p=[];for(let z=-38;z<39;z+=.27)p.push(point(river(z)+delta,z));line(p,color,size*u)
+ if(i<1200)patch.push([x,z,rnd()*2+.35,rnd()])
 }
 function land(){
- seed=1884;ctx.lineJoin='round';ctx.lineCap='round';ctx.fillStyle='#53745c';ctx.fillRect(0,0,w,h);
- let rad=ctx.createRadialGradient(cx,cy,0,cx,cy,u*22);rad.addColorStop(0,'#92a774');rad.addColorStop(.46,'#779262');rad.addColorStop(.84,'#436b58');rad.addColorStop(1,'#294d47');ctx.fillStyle=rad;ctx.fillRect(0,0,w,h);
- for(const [x,z,a,v] of patch)disk(x,z,a,v<.45?'#1a483414':v<.73?'#d9c56c12':'#9abd7217');
- if(!drag)for(const [x,z,a,v] of grit){
- const p=point(x,z);if(p[0]<0||p[0]>w||p[1]<0||p[1]>h)continue;
- ctx.fillStyle=v<.6?'#203b383b':'#fbec983e';ctx.fillRect(...p,1+a*u*.13,1+a*.045*u);
+ seed=1884;ctx.lineJoin='round';ctx.lineCap='round';
+ let rad=ctx.createRadialGradient(cx,cy,0,cx,cy,w*.77);
+ rad.addColorStop(0,'#c1cb70');rad.addColorStop(.45,'#91aa50');rad.addColorStop(1,'#48693f');ctx.fillStyle=rad;ctx.fillRect(0,0,w,h);
+ for(const [x,z,a,v] of patch)disk(x,z,a,v<.45?'#32592a12':v<.73?'#fadc6512':'#dae58516');
+ for(const [x,z,a,v] of grit){
+  const p=point(x,z);if(p[0]<0||p[0]>w||p[1]<0||p[1]>h)continue;
+  ctx.fillStyle=v<.6?'#203b3828':'#fff2af50';ctx.fillRect(...p,1+a*u*.12,1+a*.045*u);
  }
- stream(2.05,'#223a35');stream(1.87,'#9a9c80');stream(1.64,'#3dabb0');stream(1.48,'#257587');stream(.96,'#255e78');stream(.05,'#8cd5ce94',.69);
- for(let i=0;i<430;i++){let z=rnd()*50-25,x=river(z)+rnd()*1.32-.66;line([point(x,z),point(x+.02,z+.16+rnd()*.28)],'#bceaee59',.9)}
- const ring=(radius)=>Array.from({length:81},(_,i)=>point(radius*sin(i*PI/40),radius*cos(i*PI/40)));
- for(let i=0;i<8;i++){
- const dx=cos(i*PI/4),dz=sin(i*PI/4);
- let pts=[];
- for(let j=0;j<40;j++){
- const a=j*.43,b=(a<6?0:sin(a*1.19)*.16*(a-6));pts.push(point(dx*a+dz*b,dz*a-dx*b))
+ for(let i=-14;i<=14;i+=2){
+  line([point(i,-14),point(i,14)],'#ecfcd036',.8);
+  line([point(-14,i),point(14,i)],'#ecfcd036',.8)
  }
- line(pts,'#5a533953',u*.59);line(pts,'#cabc879f',u*.44);line(pts,'#e6d39b80',u*.25)
+ function square(a){return [[-a,-a],[a,-a],[a,a],[-a,a],[-a,-a]].map(([x,z])=>point(x,z))}
+ poly(square(6),'#af8e5944');ctx.setLineDash([5,5]);line(square(6),'#fff0b790',1.4);ctx.setLineDash([]);
+ for(let i=0;i<4;i++){
+  let x=cos(i*PI/2),z=sin(i*PI/2);
+  line([point(x*3,z*3),point(x*6,z*6)],'#fae2a379',u*.88)
  }
- line(ring(6.25),'#5e563f4f',u*.56);line(ring(6.25),'#cec18e9e',u*.39);
- for(let i=-34;i<=34;i++){line([point(i,-34),point(i,34)],'#e5f3cf15',.8);line([point(-34,i),point(34,i)],'#e5f3cf15',.8)}
- ctx.setLineDash([5,6]);line(ring(5.25),'#ffdf9d91',1.3);ctx.setLineDash([]);
- for(const [x,z] of Object.values(objectives)){let r=x||z?1.17:2.59;disk(x,z,r+.1,'#443f346b');disk(x,z,r,'#c6b781');disk(x,z,r-.11,'#88785b');disk(x,z,r-.19,'#ada688')}
- const entries=[...trees,...hills.map(v=>({...v,hill:true}))].filter(o=>{let [x,y]=point(o.x,o.z);return x>-u*3&&x<w+u*3&&y>-u&&y<h+u*5&&!plan.rows.some(r=>hypot(o.x-r.x,o.z-r.z)<1.3)});
- entries.sort((a,b)=>(a.z-b.z)*cos(angle)+(a.x-b.x)*sin(angle));
- for(const o of entries){
- const [x,y]=point(o.x,o.z),a=o.a*u;
- if(o.hill){
- const top=[x-a*.17,y-a*.86],l=[x-a*.76,y],b=[x+a*.18,y+a*.2],r=[x+a*.68,y-a*.05];
- poly([l,top,b],'#718082');poly([top,b,r],'#394c54');poly([l,top,[x-a*.24,y-a*.2]],'#96a198');
- poly([top,[x-.37*a,y-.57*a],[x-.23*a,y-.62*a],[x-.11*a,y-.47*a],[x-.02*a,y-.62*a],[x+.1*a,y-.59*a]],'#cfdbcf');continue
- }
- ellipse(x+.15*a,y,a*.41,a*.155,'#09231f61');
- const leaf=o.v>.6?'#3a7850':o.v>.21?'#296348':'#4c8250';
- for(let i=0;i<3;i++){
- const b=y-a*(.055+i*.205),r=a*(.34-i*.061),tip=[x,b-a*.48];
- poly([[x-r,b],tip,[x+r,b],[x,b+r*.23]],'#143e38');poly([[x-r,b],tip,[x-.025*a,b+r*.23]],leaf);
- if(!drag)poly([[x-r,b],tip,[x-r*.58,b-a*.03]],'#aad57060')
- }
+ line(square(3.7),'#475342',u*.88);line(square(3.7),'#418887',u*.71);line(square(3.7),'#80ced1',u*.09);
+ for(const [x,z] of Object.values(objectives)){if(x||z){disk(x,z,1.15,'#37463299');disk(x,z,1.05,'#e5cf93');disk(x,z,.96,'#967950')}}
+ if($('ghosts').checked){
+  ctx.save();ctx.globalAlpha=.66;
+  const slots=[];
+  for(let x=-13;x<=13;x+=2)for(let z=-13;z<=13;z+=2){
+   if(max(abs(x),abs(z))<7||plan.rows.some(r=>r.x===x&&r.z===z)||rnd()<.16)continue;
+   slots.push({x,z})
+  }
+  slots.sort((a,b)=>(a.x-b.x)*sin(angle)+(a.z-b.z)*cos(angle));
+  for(const {x,z} of slots){const [X,Y]=point(x,z);if(X>-u&&X<w+u&&Y>-u&&Y<h+3*u)city(x,z,null)}
+  ctx.restore()
  }
 }
-const wall=['#ded3ad','#9b9989','#626f74','#acaa99'],roof=['#53728c','#30435d','#192c42','#49607a'],wood=['#ce905a','#8d5738','#5a382b','#816045'];
+const wall=['#ded3ad','#9b9989','#626f74','#acaa99'],gold=['#ffda71','#bc7822','#9a5c1e','#e9a345'],roof=['#fb6160','#a92438','#701c2c','#da3545'],wood=['#ce905a','#8d5738','#5a382b','#816045'];
 function block(x,z,y,a,b,height,pal,top,shrink=1){
  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
  const ring=(m,n)=>corners.map(([i,j])=>point(x+i*a*m*.5,z+j*b*m*.5,n));
@@ -758,39 +753,68 @@ function flag(x,z,y,a,color){
 function tower(x,z,a,high,color,keep=false){
  block(x,z,0,a*1.22,a*1.22,.3,wall,'#bdb8a5');
  block(x,z,.24,a,a,high,wall,'#ece2c0',.88);
+ if(a>2){
+  block(x,z,high*.5,a,a,.14,gold,'#efbd5c');
+  block(x,z,high*.5+.14,a*.93,a*.93,high*.5,wall,'#e7d5b9',.95)
+ }
+ for(let k of [-1,1])for(let j of [-1,0,1]){
+  const d=j*a*.24;
+  if(k*cos(angle)>0)line([point(x+d,z+k*a*.46,high*.64),point(x+d,z+k*a*.46,high*.82)],'#343143',max(1,.055*a*u));
+  if(k*sin(angle)>0)line([point(x+k*a*.46,z+d,high*.64),point(x+k*a*.46,z+d,high*.82)],'#343143',max(1,.055*a*u))
+ }
  block(x,z,high,a*1.12,a*1.12,.25,wall,'#d2c8ae');
- block(x,z,high+.25,a*1.29,a*1.29,a*.89,roof,'#d9bd72',.14);
- const p=point(x,z,high*.68);
- for(let j of [-1,1]){const X=p[0]+a*u*.21*j;line([[X,p[1]],[X,p[1]+a*u*.18]],'#243040',max(1.4,u*.07))}
- if(keep)flag(x,z,high+.25+a*.89,a*.77,color);
+ block(x,z,high+.25,a*1.31,a*1.31,.11,gold,'#ffc65f');
+ for(let k=0;k<3;k++){
+  const width=a*(1.29-k*.37);
+  block(x,z,high+.36+k*a*.3,width,width,a*.31,roof,'#8d2027',1-a*.42/width)
+ }
+ for(let i of [-1,1])for(let j of [-1,1]){
+  line([point(x+i*a*.645,z+j*a*.645,high+.36),point(x+i*a*.06,z+j*a*.06,high+.36+a*.89)],'#f8b940',max(.8,u*.055))
+ }
+ block(x,z,high+.36+a*.89,a*.16,a*.16,.21,gold,'#fff198');
+ if(keep)flag(x,z,high+.5+a*.89,a*.68,color);
 }
 function fort(x,z,castle){
  if(!castle){
   tower(x,z,1.05,1.17,'#df6750',true);return
  }
+ block(0,0,0,6.87,6.87,.28,wall,'#ac9f87');
+ block(0,0,.28,6.65,6.65,.18,gold,'#706450');
  block(0,0,0,3.73,3.73,.27,wall,'#787c7c');
  let parts=[];
  for(let s of [-1,1]){
-  for(let j of [-1,1])parts.push([s*1.5,j*1.5,()=>tower(s*1.5,j*1.5,.85,1.46,'#f0bb57',j<0)]);
+  for(let j of [-1,1])parts.push([s*2.64,j*2.64,()=>tower(s*2.64,j*2.64,1.24,2.16,'#f0bb57',true)]);
   for(let q of [0,1]){
-   let X=q?0:1.5*s,Z=q?1.5*s:0;
+   let X=q?0:2.64*s,Z=q?2.64*s:0;
    parts.push([X,Z,()=>{
-    block(X,Z,.22,q?2.48:.43,q?.43:2.48,.93,wall,'#e4d8b1');
-    for(let i=-3;i<=3;i++)block(X+(q?i*.35:0),Z+(q?0:i*.35),1.15,.22,.23,.23,wall,'#f5eacb');
-    if(s===1&&q){block(0,1.78,.1,.73,.16,.98,wood,'#dcac6e');block(0,1.88,.08,.5,.1,.78,roof,'#3d3836')}
+    block(X,Z,.22,q?4.8:.43,q?.43:4.8,.93,wall,'#e4d8b1');
+    for(let i=-6;i<=6;i++)block(X+(q?i*.37:0),Z+(q?0:i*.37),1.15,.22,.23,.23,wall,'#f5eacb');
+    if(s===1&&q){block(0,2.92,.1,.73,.16,.98,wood,'#dcac6e');block(0,3.02,.08,.5,.1,.78,roof,'#3d3836')}
    }])
   }
  }
- parts.push([0,0,()=>tower(0,0,1.63,2.45,'#ffb731',true)]);
+ parts.push([0,0,()=>tower(0,0,2.62,4.15,'#ffb731',true)]);
  parts.sort((a,b)=>(a[0]-b[0])*sin(angle)+(a[1]-b[1])*cos(angle));parts.forEach(a=>a[2]())
 }
-function camp(r){
- let p=[r.color,r.color+'df','#253746',r.color];disk(r.x,r.z,1.03,'#101b28a6');disk(r.x,r.z,.89,r.color+'65');
- for(const [dx,dz,m] of [[-.44,-.28,.71],[.48,-.17,.75],[0,.27,1]]){
- let x=r.x+dx,z=r.z+dz;block(x,z,0,.91*m,.82*m,.31*m,wood,'#a97c42');block(x,z,.3*m,1*m,.94*m,.69*m,p,r.color,.05)
+function city(x,z,color){
+ const active=!!color;
+ const cap=active?[color,'#224670','#174269',color]:['#b7cacc','#798b94','#607579','#a2b9be'];
+ const body=active?wall:['#bdc2b9','#839191','#6a777b','#afb5b0'];
+ disk(x+.08,z+.08,active?1.03:.84,'#26322366');
+ if(active){disk(x,z,.98,'#172337');disk(x,z,.91,color);disk(x,z,.8,'#474345')}
+ const a=active?1.15:.88,b=active?1.26:.87;
+ block(x,z,.05,a*1.2,a*1.2,.24,body,'#817b70');
+ block(x,z,.24,a,a,b,body,'#d9d6ca',.86);
+ const band=active?'#ffd364':'#adbfbb';
+ block(x,z,b+.12,a*1.18,a*1.18,.16,active?gold:body,band);
+ block(x,z,b+.28,a*1.18,a*1.18,.34,cap,color||'#bcd3d6');
+ for(const sign of [-1,1])block(x+sign*a*.39,z,b+.62,a*.29,a*1.18,.17,cap,color||'#d2e2e4');
+ if(active){
+  block(x,z,b+.63,.36,.36,.22,gold,'#ffeea6');
+  for(let j of [-1,1]){let [X,Y]=point(x,z,b*.82);line([[X+j*.24*u,Y],[X+j*.24*u,Y+u*.22]],'#27323b',max(1,u*.085))}
  }
- flag(r.x,r.z,1,.78,r.color)
 }
+function camp(r){city(r.x,r.z,r.color)}
 function terrain(){
  land();
  const objects=Object.entries(objectives).map(([key,[x,z]])=>({x,z,draw:()=>fort(x,z,key==='Castle')}));
@@ -815,11 +839,11 @@ function label(text,x,y,color,record,small=false){
 function route(r,state,now){
  const [tx,tz]=objectives.Castle,p=point(r.x,r.z,.35),q=point(tx,tz,.6),dx=q[0]-p[0],dy=q[1]-p[1],len=hypot(dx,dy);
  if(len<1)return;
- const inset=min(.39,2.06*u/len),from=min(.17,u/len*.7);
- const pt=f=>{let a=from+f*(1-inset-from),b=sin(PI*f);return [p[0]+dx*a-.075*dy*b,p[1]+dy*a+.075*dx*b-min(u*1.12,len*.12)*b]};
+ const inset=min(.4,3.12*u/len),from=min(.17,u/len*.7);
+ const pt=f=>{const a=from+f*(1-inset-from);return [p[0]+dx*a,p[1]+dy*a]};
  let curve=Array.from({length:37},(_,i)=>pt(i/36));
  if(state?.key==="back")curve.reverse();let hot=hover===r.id;
- line(curve,'#06132290',hot?7:5,fx);fx.setLineDash([7,5]);fx.lineDashOffset=-now/62;line(curve,r.color,hot?3.8:2.5,fx);fx.setLineDash([]);
+ line(curve,'#06132290',hot?7:5,fx);fx.setLineDash([3,5]);fx.lineDashOffset=-now/62;line(curve,r.color,hot?3.8:2.5,fx);fx.setLineDash([]);
  const B=curve.at(-1),A=curve.at(-2),ang=Math.atan2(B[1]-A[1],B[0]-A[0]);
  fx.save();fx.translate(...B);fx.rotate(ang);fx.fillStyle=r.color;path(fx,[[3,0],[-10,5],[-7,0],[-10,-5]]);fx.fill();fx.restore();
  const back=state?.key==="back";
@@ -827,27 +851,79 @@ function route(r,state,now){
  const pos=pt(back?1-state.progress:state.progress);ellipse(...pos,9,9,r.color+'77',fx);ellipse(...pos,5,5,r.color,fx);ellipse(...pos,2.8,2.8,'white',fx)
  }
 }
+let placing=false,markers=[];
+function placeMode(on){
+ placing=on;$('newMark').textContent=on?'Cancel placement':'+ Marker';
+ wrap.classList.toggle('placing',on)
+}
+$('newMark').onclick=()=>placeMode(!placing);
+$('ghosts').onchange=()=>dirty=true;
+function editMark(id,x,z){
+ const old=room.markers?.[id],can=coordinator&&!live&&!preview;
+ if(!can){if(old)box(old.type,'<p style="overflow-wrap:anywhere">'+esc(old.text)+'</p>');return}
+ box(old?'Edit tactical marker':'New tactical marker',
+ '<form id="markForm" class="stack"><label>Type<select id="markKind">'+['Formation','Orders','March time'].map(v=>option(v,v,old?.type)).join('')+'</select></label><label>Message<input id="markText" required maxlength="100" placeholder="e.g. Defense 60/20/20" value="'+esc(old?.text||'')+'"></label><button class="primary" id="markSave">Save marker</button>'+(old?'<button type="button" class="danger" id="markDelete">Delete marker</button>':'')+'</form>');
+ $('markForm').onsubmit=e=>{
+  e.preventDefault();const text=$('markText').value.trim(),type=$('markKind').value;
+  if(!text)return fail(Error('Enter a message.'));
+  const key=id||uid();
+  run(async()=>{await change(d=>{
+   d.markers??={};
+   if(id&&!d.markers[id])throw Error('Marker already removed.');
+   d.markers[key]={...(d.markers[key]||{x,z}),text,type}
+  },true);$('modal').close()})
+ };
+ if(old)$('markDelete').onclick=()=>run(async()=>{await change(d=>{if(d.markers)delete d.markers[id]},true);$('modal').close()})
+}
+function makeMarkers(){
+ placeMode(false);
+ markers=Object.entries(room.markers||{}).map(([id,m])=>{
+  const el=document.createElement('button');el.className='mapNote';el.dataset.marker=id;
+  const title=document.createElement('strong'),body=document.createElement('div');
+  title.textContent=m.type;body.textContent=m.text;el.append(title,body);el.dataset.tip=m.type+' · '+m.text;
+  el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();editMark(id)}};
+  $('pins').append(el);return {id,el,...m}
+ })
+}
+function drawMarkers(){
+ for(const m of markers){
+  const pt=drag?.note===m&&drag.moved?drag.pt:point(m.x,m.z);
+  const a=m.el.offsetWidth,b=m.el.offsetHeight;
+  let x=clamp(pt[0],a/2+4,w-a/2-4),y=clamp(pt[1]-b/2-10,b/2+4,h-b/2-4);
+  for(let j=0;j<8;j++){
+   if(!tags.some(q=>abs(q.x-x)<(q.a+a)/2+2&&abs(q.y-y)<(q.b+b)/2+2))break;
+   y+=y>b*1.55?-(b+4):b+4
+  }
+  m.el.style.left=x+'px';m.el.style.top=y+'px';
+  line([pt,[x,y]],'#6b4327',3,fx);line([pt,[x,y]],'#ffe496',1.5,fx);
+  ellipse(...pt,5,5,'#593d23',fx);ellipse(...pt,3,3,'#ffd35b',fx);
+  tags.push({x,y,a,b})
+ }
+}
 function mode(useGrid){
+ placeMode(false);$("battleTools").hidden=useGrid;$("newMark").hidden=!coordinator||live||!!preview;
  grid=useGrid;wrap.hidden=grid;$('board').hidden=!grid;
  $('gridBtn').setAttribute('aria-pressed',grid);$('sceneBtn').setAttribute('aria-pressed',!grid);
  if(grid)stop();
  $('preview').hidden=grid||live;
- $('instructions').textContent=grid?gridText:preview?'Local rehearsal · 4× speed · Rally fill skipped. Drag the slider to replay.':(coordinator&&!live?'Drag banners to move. Tap a camp to edit. ':'Tap a camp for details. ')+'Drag terrain to rotate. '+(live?'Timers show launch, then current stage.':'');
+ $('instructions').textContent=grid?gridText:preview?'Local rehearsal · 4× speed · Rally fill skipped. Drag the slider to replay.':(coordinator&&!live?'Drag labels or markers to move. Tap a city to edit. ':'Tap a city for details. ')+'Drag terrain to rotate. '+(live?'Timers show launch, then current stage.':'');
  dirty=true
 }
 let gridText='';
 function refresh(){
  preview=null;drag=null;hover=null;gridText=$('instructions').textContent;
  $('rehearse').hidden=true;$('preview').textContent='▷ Preview rallies';
- $('pins').replaceChildren();
+ $('pins').replaceChildren();makeMarkers();
  plan.rows=roster.filter(p=>p.tile).map(p=>{
   const [row,col]=p.tile.split(',').map(Number),pin=document.createElement('button');
-  pin.style.setProperty('--flag',p.team==='A'?'#86d7ff':color(p.team));pin.className='pin'+(p.id===mine?' mine':'');pin.dataset.id=p.id;pin.style.setProperty('--team',color(p.team));
+  pin.style.setProperty('--flag',p.team==='A'?'#86d7ff':color(p.team));pin.className='pin'+(p.id===mine?' mine':'');pin.dataset.id=p.id;pin.dataset.name=p.name;pin.style.setProperty('--team',color(p.team));
+  const order=seq.entries.filter(e=>!e.defender).findIndex(e=>e.id===p.id);
+  if(order>=0){const badge=document.createElement('i');badge.className='launchOrder';badge.textContent=order+1;badge.title='Launch order';pin.append(badge)}
   const title=document.createElement('b'),clock=document.createElement('span');
   title.textContent=p.name.slice(0,14);pin.append(title,clock);$('pins').append(pin);
   pin.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openPlayer(p)}};
   pin.onpointerenter=()=>hover=p.id;pin.onpointerleave=()=>hover=null;
-  return {...p,x:(col-6.5)*2,z:(row-6.5)*2,color:p.team==='A'?'#75ceff':color(p.team),pin,clock}
+  return {...p,title,x:(col-6.5)*2,z:(row-6.5)*2,color:p.team==='A'?'#75ceff':color(p.team),pin,clock}
  });
  mode(grid)
 }
@@ -879,6 +955,9 @@ function paint(ms){
  const s=preview?.s||seq,t=preview?.t??now(),active=preview||live;
  let held='';
  for(const r of plan.rows){
+  const short=zoom<.9||((w<460||plan.rows.length>10)&&zoom<1.2);
+  const name=short?initials(r):r.name.slice(0,14);
+  if(r.title.textContent!==name)r.title.textContent=name;
   const e=s.entries.find(e=>e.id===r.id);
   let state=null,caption=timeLabel(r),ink='#fff',desc='March '+caption;
   if(e&&active){
@@ -904,7 +983,7 @@ function paint(ms){
  }
  for(const [key,[x,z]] of Object.entries(objectives)){
   const [X,Y]=point(x,z);
-  label(key==='Castle'?(live?$('holder').textContent:held||'CASTLE'):key,X,Y+u*(key==='Castle'?1.8:1.1),key==='Castle'?'#ffdb93':'#fff',null,true)
+  label(key==='Castle'?(live?$('holder').textContent:held||'CASTLE'):key,X,Y+u*(key==='Castle'?4.05:Y<cy-3*u?-3.5:1.1),key==='Castle'?'#ffdb93':'#fff',null,true)
  }
  for(const r of [...plan.rows].sort((a,b)=>point(a.x,a.z)[1]-point(b.x,b.z)[1])){
   const [X,Y]=point(r.x,r.z),a=r.pin.offsetWidth,b=r.pin.offsetHeight;
@@ -926,6 +1005,7 @@ function paint(ms){
   line([[X,Y-u*.5],[x,y]],'#0c182b',3,fx);line([[X,Y-u*.5],[x,y]],r.color,1.4,fx);
   r.pin.style.left=x+'px';r.pin.style.top=y+'px';
  }
+ drawMarkers();
  if(drag?.r&&drag.moved){
   const k=tileAt(drag.pt),ok=free(k,drag.r.id);
   const [row,col]=k.split(',').map(Number);
@@ -942,11 +1022,20 @@ function move(id,tile){
  run(()=>change(d=>{if(!d.players[id])throw Error('Player removed');put(d,id,{...d.players[id],tile})},true))
 }
 function openPlayer(p){if(coordinator&&!live&&!preview)edit(p.id);else details(p)}
-function hit(e,p){return plan.rows.find(r=>r.id===e.target.closest('.pin')?.dataset.id)||plan.rows.find(r=>{let [x,y]=point(r.x,r.z);return hypot(x-p[0],y-p[1])<u})}
+function hit(e,p){
+ const pin=e.target.closest('.pin');
+ if(pin)return plan.rows.find(r=>r.id===pin.dataset.id);
+ let nearest=null,best=1.13*u;
+ for(const r of plan.rows){
+  const [x,y]=point(r.x,r.z,.91),dist=hypot(x-p[0],y-p[1]);
+  if(dist<best){nearest=r;best=dist}
+ }
+ return nearest
+}
 wrap.onpointerdown=e=>{
- if(e.target!==fcan&&!e.target.closest('.pin')||drag||e.button!==0)return;
- const pt=xy(e),r=hit(e,pt);
- drag={id:e.pointerId,pt,start:pt,r,angle,tilt,moved:false,move:!!r&&coordinator&&!live&&!preview};
+ if(e.target!==fcan&&!e.target.closest('.pin,.mapNote')||drag||e.button!==0)return;
+ const pt=xy(e),note=markers.find(m=>m.el===e.target.closest('.mapNote')),r=note?null:hit(e,pt);
+ drag={note,id:e.pointerId,pt,start:pt,r,angle,tilt,moved:false,move:!!(r||note)&&coordinator&&!live&&!preview};
  wrap.setPointerCapture(e.pointerId)
 };
 wrap.onpointermove=e=>{
@@ -954,12 +1043,22 @@ wrap.onpointermove=e=>{
  const pt=xy(e),dx=pt[0]-drag.start[0],dy=pt[1]-drag.start[1];
  if(!drag.moved&&hypot(dx,dy)<5)return;
  drag.pt=pt;drag.moved=true;
- if(!drag.move){drag.r=null;angle=drag.angle+dx/w*5;tilt=clamp(drag.tilt+dy/h,.52,1.23);dirty=true}
+ if(!drag.move){drag.note=null;drag.r=null;angle=drag.angle+dx/w*5;tilt=clamp(drag.tilt+dy/h,.52,1.23);dirty=true}
 };
 wrap.onpointerup=e=>{
  if(!drag||drag.id!==e.pointerId)return;
  const d=drag;drag=null;dirty=true;
  const k=tileAt(xy(e));
+ if(d.note){
+  const id=d.note.id;
+  if(!d.moved)return editMark(id);
+  if(d.move){
+   const [x,z]=world(...xy(e));
+   run(()=>change(v=>{if(v.markers?.[id])Object.assign(v.markers[id],{x,z})},true))
+  }
+  return
+ }
+ if(!d.moved&&placing){placeMode(false);editMark(null,...world(...xy(e)));return}
  if(d.moved){if(d.move)move(d.r.id,k);return}
  if(d.r)return openPlayer(d.r);
  if(coordinator&&!live&&!preview&&free(k))edit('',k)
@@ -969,7 +1068,7 @@ wrap.ondragover=e=>{if(coordinator&&!live&&!preview)e.preventDefault()};
 wrap.ondrop=e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');if(coordinator&&!live&&!preview&&room.players[id])move(id,tileAt(xy(e)))};
 function scale(n){zoom=clamp(zoom*n,.68,1.95);dirty=true}
 $('closer').onclick=()=>scale(1.16);$('farther').onclick=()=>scale(1/1.16);
-$('centerMap').onclick=()=>{angle=.54;tilt=.8;zoom=1;dirty=true};
+$('centerMap').onclick=()=>{angle=.74;tilt=.8;zoom=1;dirty=true};
 return {paint,refresh,stop}
 })();
 
