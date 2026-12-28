@@ -73,7 +73,12 @@ async function checkTiles(labels){
    assert.equal(await p.locator('.pin[data-name="'+lineup[i][0]+'"]').locator('span').innerText(),labels[i])
   }
 }
-await c.waitForSelector('.pin');await c.screenshot({path:'shots/terrain.png',fullPage:true});
+await c.waitForSelector('.pin');
+assert.equal(await c.locator('#timeline .person').count(),4);
+assert.equal(await c.locator('#side .person').count(),0);
+await c.locator('#timeline').screenshot({path:'shots/combined.png'});
+await c.evaluate(()=>window.scrollTo(0,0));
+await c.screenshot({path:'shots/terrain.png',fullPage:true});
 await l.locator('#terrain').screenshot({path:'shots/terrain-phone.png'});
 assert.equal(await c.innerText('.pin[data-name="John"] .launchOrder'),'1');
 assert.equal(await c.innerText('.pin[data-name="TheKing"] .launchOrder'),'4');
@@ -146,6 +151,23 @@ console.log('Default roster and four launch countdowns passed');
 async function add(name,t,team,tile){
  await click(c,tile?'[data-tile="'+tile+'"]':'#add');await c.fill('#pname',name);await c.fill('#march',t);await c.selectOption('#pteam',team);await click(c,'#save');await c.locator('#modal').waitFor({state:'hidden'})
 }
+await size(c,390);await click(c,'button[data-tab="timeline"]');
+await add('Izzy','0:35','A');
+await c.waitForSelector('#timeline .person');
+const temp='#timeline .person';
+assert.match(await c.innerText(temp),/Unplaced/);
+await click(c,temp);await c.selectOption('#prole','backup');await click(c,'#save');
+await c.waitForSelector('#modal',{state:'hidden'});
+assert.match(await c.innerText(temp),/Backup/);
+await click(c,temp);await c.selectOption('#prole','leader');await click(c,'#save');
+await c.waitForSelector('#modal',{state:'hidden'});
+await size(c,1440);await click(c,'button[data-tab="castle"]');
+await c.locator(temp).dragTo(c.locator('[data-tile="11,6"]'));
+await l.waitForSelector('[data-tile="11,6"].taken');
+await click(c,temp);await click(c,'#remove');await click(c,'#remove');
+await c.waitForSelector('#modal',{state:'hidden'});
+assert.equal(await c.locator(temp).count(),0);
+console.log('Combined timeline mobile add, backup, edit, desktop placement and removal passed');
 for(let a of [['MkULTRA','0:28','A','2,5'],['Raven','0:32','A','4,2'],['Atlas','0:30','A','11,3'],['Nova','0:35','A','9,11'],['Orion','0:40','B','6,12']])await add(...a);
 let ps=Object.keys(data.players),id=name=>ps.find(i=>data.players[i].name===name);
 await l.selectOption('#identity',id('Raven'));
