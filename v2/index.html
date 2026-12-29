@@ -361,6 +361,10 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 @media(max-width:355px){
  .squad .runner:has(.personalAdjust){grid-template-columns:minmax(0,1fr) auto 78px}
 }
+.runner[data-step=hold]{--ink:#f3cb79}.runner[data-step=back]{--ink:#70a7ff}.runner[data-step=home]{--ink:#a0b1cb}
+#flash:not(:empty){display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+#flash [data-clear]{border-color:#b98e46;color:#ffdb88}
+#flash b{font-size:14px}
 </style></head><body>
 <header><div class="wrap row"><div class="brand"><svg class="emblem" viewBox="0 0 40 44"><path d="M3 6 20 2l17 4v16q0 11-17 20Q3 33 3 22Z" fill="#1b335c"/><path fill="currentColor" stroke="none" d="M9 12h5v4h4v-4h4v4h4v-4h5v8l-3 2v8l-6 4v-7a2 2 0 1 0-4 0v7l-6-4v-8l-3-2Z"/></svg>Rally Coordinator <span class="badge">V2</span></div>
 <div id="simpleBar"><select id="language" aria-label="Language"></select><button id="viewMode"></button></div><div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
@@ -572,7 +576,8 @@ function segments(s,e,planning=false){
  if(e.defender){
   let handoff=s.handoffAt??Infinity;add('hold',s.startedAt,handoff);add('back',handoff,handoff+e.marchMs);return a
  }
- const hit=lands(s,e),w=waves(s),idx=w.findIndex(v=>v.team===e.team),next=w[idx+1]?.at;
+ const hit=lands(s,e),w=waves(s);
+ const next=w.filter(v=>v.team>e.team).sort((a,b)=>a.at-b.at)[0]?.at;
  add('pre',s.startedAt,s.baseLaunchAt);add('wait',s.baseLaunchAt,e.launchAt);
  add('fill',e.launchAt,e.launchAt+rallyMs(s,e));add('march',e.launchAt+rallyMs(s,e),hit);
  let leave=hit;
@@ -627,13 +632,24 @@ function fireSequence(counter=false){
   d.sequence=s
  }))
 }
+// Only an A leader who reached the castle before relief can have captured it.
+function canCapture(s,e,t){
+ if(!e||e.defender||e.team!=='A'||lands(s,e)>t)return false;
+ const relief=Math.min(...s.entries.filter(v=>!v.defender&&v.team!=='A').map(v=>lands(s,v)));
+ return lands(s,e)<=relief && t<(Number.isFinite(relief)?relief:lands(s,e))+e.marchMs
+}
 function confirmClear(id){
  const key=seq.key;
  run(()=>change(d=>{
   const s=d.sequence,t=now(),e=s?.entries?.find(e=>e.id===id);
-  if(!e||s.abortAt||s.key!==key||e.team!=='A'||current(s,e,t).key!=='back'||s.entries.some(v=>!v.defender&&v.team!=='A'&&lands(s,v)<=t)||Object.values(s.events).some(v=>v.clearedAt))throw Error('The capture window has closed.');
-  s.events[id]={stage:'hold',at:t,clearedAt:t};
-  if(s.isCounter){s.handoffAt=t;for(let v of s.entries.filter(v=>v.defender))s.events[v.id]={stage:'back',at:t}}
+  if(!s||s.abortAt||s.key!==key||!canCapture(s,e,t)||Object.values(s.events).some(v=>v.clearedAt!=null))throw Error('The capture window has closed.');
+  const hit=lands(s,e);
+  s.events[id]={stage:'hold',at:hit,clearedAt:t};
+  if(s.isCounter)s.handoffAt=hit;
+  for(const entry of s.entries){
+   const b=current(s,entry,t);
+   s.events[entry.id]={...s.events[entry.id],stage:b.key,at:b.l}
+  }
  }))
 }
 function abort(){
@@ -1206,13 +1222,13 @@ function tick(){
  const held=[],possible=[],states=s.entries.map(e=>current(s,e,t));
  const ready=s.entries.every((e,i)=>['hold','home'].includes(states[i].key));
  const cleared=Object.values(s.events||{}).some(v=>v.clearedAt);
- const relieved=s.entries.some(e=>!e.defender&&e.team!=='A'&&lands(s,e)<=t);
+
  const next=s.entries.find(e=>!e.defender&&e.launchAt>t);
  $('phase').textContent=t<s.baseLaunchAt?'GO in '+formatMs(s.baseLaunchAt-t):next?'Next '+formatMs(next.launchAt-t):ready?(states.some(b=>b.key==='hold')?'Holding':'Complete'):'Live';
  s.entries.forEach((e,i)=>{
   const b=states[i],col=stages[b.key][1],p=room.players[e.id];
   if(b.key==='hold')held.push(e.team);
-  if(e.team==='A'&&b.key==='back'&&!cleared&&!relieved)possible.push(e);
+  if(!cleared&&canCapture(s,e,t))possible.push(e);
   ink($('l-'+e.id),status(b),col);
   const until=e.launchAt-t,waiting=!e.defender&&until>0,launching=!e.defender&&until<=0&&until>-1000;
   const tileStatus=waiting?'Launch in '+formatMs(until):launching?'LAUNCH NOW':status(b);
@@ -1249,8 +1265,8 @@ function tick(){
  $('holder').textContent=held.length?'Team '+held[0]+' · In Castle':'CASTLE';
  for(const b of all('.seg'))b.classList.toggle('past',Number(b.dataset.end)<=t);
  let controls='';
- if(coordinator&&possible.length)controls=possible.map(e=>'<button class="mini" data-clear="'+esc(e.id)+'">'+esc(room.players[e.id].name)+' · Success?</button>').join('');
- else if(coordinator&&ready&&held.length&&!held.includes('A')&&!s.handoffAt)controls='<button class="go" id="counter">Counter rally · Team A</button>';
+ if(coordinator&&possible.length)controls='<b>Which Team A rally succeeded?</b>'+possible.map(e=>'<button class="mini" data-clear="'+esc(e.id)+'">'+esc(room.players[e.id].name)+'</button>').join('');
+ if(coordinator&&ready&&held.length&&!held.includes('A')&&!s.handoffAt)controls+='<button class="go" id="counter">Counter rally · Team A</button>';
  if($('flash').dataset.ui!==controls){$('flash').dataset.ui=controls;$('flash').innerHTML=controls}
  record(s,t)
 }
@@ -1763,6 +1779,14 @@ new MutationObserver(()=>{
  $('quickError').textContent=$('error').textContent==='Connecting…'?'…':$('error').textContent;
  for(const id of ['hostQuick','joinQuick','tryQuick','viewMode'])$(id).disabled=$('enter').disabled&&!visible
 }).observe($('error'),{childList:true,subtree:true});
+const castleWords={
+ en:['In Castle','Returning','Home'],zh:['驻守城堡','返回中','已回城'],'zh-Hant':['駐守城堡','返回中','已回城'],
+ ko:['성 주둔','복귀 중','복귀 완료'],ja:['城に駐屯','帰還中','帰還済み'],es:['En el castillo','Regresando','En casa'],
+ fr:['Au château','Retour','En ville'],de:['In der Burg','Rückkehr','Zurück'],it:['Nel castello','Rientro','In città'],
+ pt:['No castelo','Voltando','Na cidade'],ar:['في القلعة','في طريق العودة','في المدينة'],ru:['В замке','Возвращение','В городе'],
+ tr:['Kalede','Dönüyor','Şehirde'],id:['Di kastel','Kembali','Di kota'],vi:['Trong lâu đài','Đang về','Đã về'],
+ th:['ในปราสาท','กำลังกลับ','ถึงเมืองแล้ว'],fil:['Sa kastilyo','Pabalik','Nasa lungsod']
+};
 const progressWords={
  en:['Rallying','Marching','Arrived'],zh:['集结中','行军中','已抵达'],'zh-Hant':['集結中','行軍中','已抵達'],
  ko:['집결 중','행군 중','도착'],ja:['集結中','行軍中','到着'],es:['Reuniendo tropas','En marcha','Llegada'],
@@ -1804,7 +1828,7 @@ function simpleGroups(){
   section.style.setProperty('--squad',color(team));
   section.innerHTML='<div class="squadTitle"><b>'+teamName+' '+esc(team)+'</b><span>⚑ '+rel(seq,lands(seq,members[0].e))+'</span></div>';
 
-  const hits=members.map(o=>lands(seq,o.e)),title=section.querySelector('span');
+  const hits=members.map(o=>o.e.defender?seq.startedAt:lands(seq,o.e)),title=section.querySelector('span');
   title.dataset.arrival=Math.min(...hits);title.dataset.latest=Math.max(...hits);
   for(const o of members){
    o.split=title.dataset.arrival!==title.dataset.latest;
@@ -1860,7 +1884,7 @@ function simpleGroups(){
 
 function drawSimple(){
  if(!simple)return;
- const entries=seq.entries.filter(e=>!e.defender).sort((a,b)=>a.launchAt-b.launchAt);
+ const entries=seq.entries.slice().sort((a,b)=>a.launchAt-b.launchAt);
  runners=entries.map((e,i)=>{
   const row=document.createElement('article'),selected=e.id===mine;
   row.className='runner';row.dataset.id=e.id;row.setAttribute('aria-pressed',String(selected));
@@ -1892,17 +1916,23 @@ function tickSimple(t){
   const caption=!synced?'—':last<=0?'⚑ ✓':'⚑ '+(gap<=0?'✓':formatMs(gap))+(last>gap?' – '+formatMs(last):'');
   if(el.textContent!==caption)el.textContent=caption
  }
- let done=live;
+ const winner=live&&seq.entries.find(e=>seq.events?.[e.id]?.clearedAt!=null);
+ const [inCastle,returning,home]=castleWords[language];
+ const relief=live&&seq.entries.some(e=>!e.defender&&e.team!=='A'&&lands(seq,e)<=t);
+ let done=live,arrivals=0;
  for(const {e,row,clock,selected,track,status,split} of runners){
   const left=e.launchAt-(live?t:seq.startedAt);
   const phase=!synced?'offline':!live?'ready':left>3000?'wait':left>0?'warn':left>-1000?'now':'done';
   const depart=e.launchAt+rallyMs(seq,e),hit=lands(seq,e);
-  const step=phase!=='done'?phase:t<depart?'fill':t<hit?'march':'arrived';
+  const post=phase==='done'&&(e.defender||t>=hit)?current(seq,e,t):null;
+  const pending=post&&!winner&&!relief&&canCapture(seq,e,t);
+  const step=post?(pending?'arrived':post.key):phase!=='done'?phase:t<depart?'fill':'march';
   const [fillLabel,marchLabel,arrivalLabel]=progressWords[language];
-  const caption=step==='fill'?fillLabel:step==='march'?marchLabel:step==='arrived'?arrivalLabel:'';
-  const remaining=step==='fill'?depart-t:step==='march'?hit-t:left;
+  const caption=({fill:fillLabel,march:marchLabel,arrived:arrivalLabel,hold:inCastle,back:returning,home})[step]||'';
+  const remaining=post?post.left:step==='fill'?depart-t:step==='march'?hit-t:left;
   const span=step==='fill'?rallyMs(seq,e):step==='march'?e.marchMs:e.launchAt-seq.startedAt;
-  const fraction=!live||!synced?0:remaining<=0?1:Math.max(0,1-remaining/Math.max(1,span));
+  const fraction=!live||!synced?0:post?(pending?1:post.progress):remaining<=0?1:Math.max(0,1-remaining/Math.max(1,span));
+  if(post)arrivals++;
   if(row.dataset.step!==step){
    row.dataset.step=step;status.textContent=caption;
    track.setAttribute('aria-label',room.players[e.id].name+' · '+(caption||labels[1]));
@@ -1911,10 +1941,10 @@ function tickSimple(t){
   const pct=String(Math.floor(fraction*100));
   if(!synced)track.removeAttribute('aria-valuenow');
   else if(track.getAttribute('aria-valuenow')!==pct)track.setAttribute('aria-valuenow',pct);
-  const value=phase==='offline'?'—':step==='arrived'?'✓':phase==='now'?'▶ GO!':formatMs(remaining);
-  if(step!=='arrived')done=false;
+  const value=phase==='offline'?'—':step==='arrived'||step==='home'?'✓':step==='hold'&&!Number.isFinite(remaining)?'♜':phase==='now'?'▶ GO!':formatMs(remaining);
+  if(step!=='home'&&step!=='hold')done=false;
   if(clock.textContent!==value){clock.textContent=value;clock.classList.toggle('long',value.length>5)}
-  if(split&&phase==='done'&&hit>t){
+  if(split&&!post&&phase==='done'&&hit>t){
    const label=caption+' · ⚑ '+formatMs(hit-t);
    if(status.textContent!==label)status.textContent=label
   }
@@ -1924,7 +1954,8 @@ function tickSimple(t){
   if(phase==='warn'&&alerted!==key){alerted=key;signal()}
   if(phase==='now'&&sounded!==key){sounded=key;launchTone()}
  }
- const badge=!synced?'⚠ '+labels[17]:done?labels[15]:live?'● '+runners.filter(o=>o.row.dataset.step==='arrived').length+' / '+runners.length:'◷ '+labels[9];
+ const occupant=runners.find(o=>o.row.dataset.step==='hold');
+ const badge=!synced?'⚠ '+labels[17]:occupant?'♜ '+groupText[language].split('|')[0]+' '+occupant.e.team+' · '+inCastle:done?labels[15]:live?'● '+arrivals+' / '+runners.length:'◷ '+labels[9];
  const message=(local?labels[5]+' · ':'')+badge;
  if(lastShown!==message){
   lastShown=message;$('simpleState').textContent=message;
