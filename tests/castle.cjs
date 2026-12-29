@@ -100,8 +100,9 @@ async function offset(n){const f=c.locator('#side .offsetSeconds').first();await
 await offset(6);await tick(0);assert.equal(data.teams.B.arriveOffsetSecs,6);
 await offset(5);await tick(0);await click(c,'#quickOptions summary');
 await click(c,'#quickEnemy');await c.waitForSelector('#rankList:enabled');assert.equal(await c.inputValue('#rankKing'),'1920');await c.selectOption('#rankList','222');await c.waitForSelector('#ksphoto img');assert.equal(await c.inputValue('#ename'),'Red Keep');await c.fill('#emarch','0:36');await click(c,'#estart');await click(c,'#esave');await tick(0);
-await l.waitForSelector('.enemyName img');assert(!JSON.stringify(data).includes(fakeKey));assert.equal(await l.innerText('#quickEnemies .enemyTime'),'5:00');
-assert.equal(await l.locator('.enemyActions').count(),0);
+await l.waitForSelector('.enemyRow img');assert(!JSON.stringify(data).includes(fakeKey));assert.equal(await l.innerText('#quickEnemies .enemyTime'),'5:00');
+assert.equal(await l.locator('[data-op],[data-nudge],.enemyActions').count(),0);
+assert.equal(await c.locator('#quickEnemies [data-op]:visible').count(),4);
 for(const page of [c,l]){
  const enemy=await page.locator('#quickEnemies').boundingBox();
  const teams=await page.locator('#runners').boundingBox();
@@ -110,7 +111,7 @@ for(const page of [c,l]){
 await click(c,'#quickEnemies [data-op="-10"]');await tick(0);
 assert.equal(await l.innerText('#quickEnemies .enemyTime'),'4:50');
 await click(c,'#simpleAction');await tick(0);
-assert.deepEqual(await c.locator('.rclock').allTextContents(),['0:10','0:15','0:18','0:20']);
+assert.deepEqual(await c.locator('#runners .rclock').allTextContents(),['0:10','0:15','0:18','0:20']);
 await tick(10000);assert.equal(await l.innerText('.enemyTime'),'4:40');
 assert.deepEqual(await l.locator('[data-arrival]').allTextContents(),['⚑ 5:38','⚑ 5:43']);
 await click(l,'#quickEnemies .row button');assert.equal(await l.isVisible('.enemyRow'),false);
@@ -126,9 +127,17 @@ const mkId=Object.keys(data.players).find(k=>data.players[k].name==='MkUltra');
 const nudge=(n,view='#runners')=>click(c,view+' [data-leader="'+mkId+'"] [data-nudge="'+n+'"]');
 assert.equal(await l.locator('.personalAdjust').count(),0);
 await nudge(10);await nudge(-1);await tick(22000);
-assert.deepEqual(await c.locator('.rclock').allTextContents(),['4:48','5:02','4:56','4:58']);
+assert.deepEqual(await c.locator('#runners .rclock').allTextContents(),['4:48','5:02','4:56','4:58']);
 assert.deepEqual(await l.locator('[data-arrival]').allTextContents(),['⚑ 5:26 – 5:35','⚑ 5:31']);
 assert.equal(await l.innerText('.enemyTime'),'4:28');
+for(const p of [c,l]){
+ const dims=await p.evaluate(()=>['#runners .runner','.enemyRow'].map(selector=>{
+  const row=document.querySelector(selector),timer=row.querySelector('.rclock').getBoundingClientRect();
+  return [row.offsetWidth,row.offsetHeight,timer.right,row.querySelector('.runTrack').offsetHeight]
+ }));
+ assert.deepEqual(dims[0],dims[1]);
+}
+assert.equal(await l.locator('[data-op],[data-nudge]').count(),0);
 await c.screenshot({path:'shots/player-timing.png',fullPage:true});
 await nudge(-10);await nudge(1);
 await click(c,'#viewMode');await click(c,'button[data-tab="timeline"]');
@@ -144,11 +153,11 @@ assert.equal(await l.innerText('.runStatus'),'集结中');
 await tick(317000);
 assert.equal(await c.isVisible('#runners [data-adjust="A"]'),false);
 assert.equal(await c.locator("[data-adjust]").count(),0);assert.equal(await l.innerText('.enemyTime'),'0:09');
-assert.deepEqual(await c.locator('.rclock').allTextContents(),['0:31','0:31','0:01','0:03']);
+assert.deepEqual(await c.locator('#runners .rclock').allTextContents(),['0:31','0:31','0:01','0:03']);
 assert.equal(await c.locator('[data-step=march]').count(),2);
 await c.screenshot({path:'shots/progress.png',fullPage:true});
 await tick(348000);assert.equal(await l.locator('[data-step=arrived]').count(),3);
-await tick(353000);assert.deepEqual(await l.locator('.rclock').allTextContents(),Array(4).fill('✓'));
+await tick(353000);assert.deepEqual(await l.locator('#runners .rclock').allTextContents(),Array(4).fill('✓'));
 await click(c,'#simpleAction');await tick(0);
 await click(c,'.enemyName');await click(c,'#eremove');await click(c,'#eremove');await l.waitForSelector('.enemyRow',{state:'detached'});
 await click(c,'#viewMode');await click(c,'button[data-tab="castle"]');await click(l,'#viewMode');await c.waitForSelector('#field');

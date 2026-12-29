@@ -235,7 +235,7 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 .runner .rname{min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:clamp(19px,3vw,28px);font-weight:700;line-height:1.15}
 .runner .rclock{font-size:clamp(44px,8vw,68px);font-weight:800;line-height:1;letter-spacing:-.05em;font-variant-numeric:tabular-nums;color:#f5f9ff}
 .runner .rclock.long{font-size:clamp(26px,6vw,44px)}
-.runner[aria-pressed=true]{border:2px solid #78acff;background:#192f51}
+.runner[aria-pressed=true]{border:1px solid #78acff;box-shadow:inset 0 0 0 1px var(--squad);background:#192f51}
 .runner[aria-pressed=true] .rank{background:#8ac0ff;color:#101a2a;border:none;font-size:19px}
 .runner[data-state=ready] .rclock{color:#adbfda}
 .runner[data-state=warn]{background:#ffce62;border-color:#ffeab7}
@@ -264,15 +264,20 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 #quickOptions[open]{order:3;flex-basis:100%}
 #quickRoster{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:6px;margin:8px 0}
 #quickRoster button{text-align:left;overflow-wrap:anywhere}
-#quickEnemies #enemyPanel{margin:0;--ink:#ff7084;padding:14px}
+#quickEnemies #enemyPanel{margin:0;padding:0;border:none;background:none;--squad:#ff6474}
 #quickEnemies .folded .enemyRow{display:none}
-#quickEnemies .row button{padding:2px 9px;min-height:30px;color:#ffabb5}
-#quickEnemies .runTrack{background:#533040;height:7px;margin:7px 0}
-#quickEnemies .enemyTime{font-size:clamp(26px,6vw,35px)}
-#quickEnemies .enemyName b{font-size:17px;white-space:normal;overflow-wrap:anywhere}
-#quickEnemies .enemyStatus{max-width:115px;overflow-wrap:anywhere}
-#quickEnemies .enemyStatus small{font-size:14px;font-weight:650}
-#quickEnemies .enemyInfo{grid-template-columns:auto minmax(0,1fr) auto}
+#quickEnemies .squadTitle h3{font:inherit;font-weight:700;margin:0}
+#quickEnemies .row button{min-height:0;padding:0 6px;border:0;background:transparent;color:inherit;font-size:16px}
+#quickEnemies .enemyRow{margin:0;--ink:#ff93a0}
+#quickEnemies .enemyTime{line-height:1}
+#quickEnemies .enemyName{display:block;padding:0;min-height:0;width:100%;text-align:left;color:inherit}
+#quickEnemies .enemyName .rname{display:block}
+#quickEnemies .enemyStatus{text-align:left;color:var(--ink)}
+#quickEnemies .enemyStatus b,#quickEnemies .enemyStatus small{display:inline;font:inherit;color:inherit}
+#quickEnemies .enemyStatus small:not(:empty)::before{content:' · '}
+#quickEnemies .personalAdjust [data-op=start],#quickEnemies .personalAdjust [data-op=reset]{grid-column:1/-1;overflow:hidden;white-space:nowrap;font-size:13px}
+#quickEnemies .personalAdjust [data-op=start]{background:#762a3b;border-color:#b34257}
+#quickEnemies .rank{color:#ff98a3;border-color:#923649}
 #simpleGrid{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)}
 #simpleGrid>*{min-width:0}
 .squad{display:grid;gap:6px;min-width:0}
@@ -283,8 +288,7 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 .squad .runner[aria-pressed=true]:is([data-state=wait],[data-state=ready],[data-state=done]){border-color:var(--squad);background:color-mix(in srgb,var(--squad) 18%,#0d1119)}
 .squad .runner[aria-pressed=true] .rank{background:var(--squad)}
 .squad .rclock{font-size:clamp(40px,6vw,56px)}
-#quickEnemies .enemyActions button{min-height:36px}
-#quickEnemies .enemyActions button[data-op=reset]{flex:auto}
+
 @media(max-width:949px){
  .squad .runner{padding:8px 10px}
  #simpleHint{margin-bottom:8px}
@@ -519,7 +523,7 @@ function playerButtons(e){
  [-10,-1,1,10].map(n=>'<button type="button" data-nudge="'+n+'" aria-label="'+name+' '+(n>0?'+':'')+n+'s">'+(n<0?'−':'+')+Math.abs(n)+'s</button>').join('')+'</div>'
 }
 document.addEventListener('click',ev=>{
- const b=ev.target.closest('.personalAdjust button');
+ const b=ev.target.closest('.personalAdjust [data-nudge]');
  if(!b||!coordinator||!live)return;
  const id=b.parentElement.dataset.leader,n=Number(b.dataset.nudge),key=seq.key;
  if(![-10,-1,1,10].includes(n))return;
@@ -537,7 +541,7 @@ document.addEventListener('click',ev=>{
 
 function syncAdjustments(t){
  if(!coordinator||!live)return;
- for(const bar of all('.personalAdjust')){
+ for(const bar of all('.personalAdjust[data-leader]')){
   const e=seq.entries.find(v=>v.id===bar.dataset.leader&&!v.defender);
   bar.hidden=!e||t<e.launchAt||t>=e.launchAt+rallyMs(seq,e)||!(local||connected&&clockReady)
  }
@@ -885,6 +889,11 @@ function enemyForm(id='',tile=''){
  const profile=profileSetup(old,$('ename'),$('esave'));
  $('emarch').oninput=()=>$('emwarn').textContent=parseMarch($('emarch').value)>600000?'March exceeds 10:00. Check the time.':'';
  $('emarch').oninput();
+ if(simple&&old?.launchAt){
+  const reset=document.createElement('button');reset.type='button';reset.textContent='↻ '+labels[12];
+  reset.onclick=()=>{enemyCommand(id,'reset');$('modal').close()};
+  $('eremove').before(reset)
+ }
  if(old)$('eremove').onclick=()=>{
   if($('eremove').textContent==='Remove'){$('eremove').textContent='Confirm';return}
   run(async()=>{await change(d=>{if(d.enemies)delete d.enemies[id]});$('modal').close()})
@@ -917,6 +926,7 @@ function moveEnemy(id,tile){
  run(()=>change(d=>{if(!d.enemies?.[id])throw Error('Enemy removed.');putEnemy(d,id,{...d.enemies[id],tile})}))
 }
 function enemyCommand(id,op){
+ if(!coordinator)return;
  if(!local&&!clockReady)return toast('Waiting for Firebase time.');
  const token=room.enemies?.[id]?.runId;
  run(()=>change(d=>{
@@ -956,14 +966,16 @@ function syncEnemies(t){
   if(simple){
    const [fill,march,arrive]=progressWords[language];
    const active=local||connected&&clockReady;
-   write(row.querySelector('.enemyTime'),active?state.caption:'—');
+   write(row.querySelector('.enemyTime'),active?(state.key==='arrived'?'✓':state.caption):'—');
+   row.querySelector('.enemyTime').classList.toggle('long',state.caption.length>5);
+   row.querySelector('.runTrack').setAttribute('aria-valuenow',Math.floor(state.progress*100));
    write(row.querySelector('.enemyStatus b'),!active?labels[17]:state.key==='idle'?labels[9]:state.key==='fill'?fill:state.key==='march'?march:arrive);
-   write(row.querySelector('.enemyStatus small'),!active?'':state.eta?'⚑ '+state.eta:state.key==='arrived'?'✓':'');
+   write(row.querySelector('.enemyStatus small'),!active?'':state.eta?'⚑ '+state.eta:state.key==='idle'?timeLabel(p):'');
    row.querySelector('.runTrack i').style.transform='scaleX('+(active?state.progress:0)+')';
   }
   if(row.dataset.stage!==state.key){
    row.dataset.stage=state.key;
-   for(const b of row.querySelectorAll('[data-op]'))b.hidden=b.dataset.op==='start'?state.key!=='idle':b.dataset.op==='reset'?state.key==='idle':state.key!=='fill'
+   for(const b of row.querySelectorAll('[data-op]'))b.hidden=b.dataset.op==='start'?state.key!=='idle':b.dataset.op==='reset'?(state.key==='idle'||simple&&state.key==='fill'):state.key!=='fill'
   }
   const tile=$('tile-'+id);
   if(tile){
@@ -1826,18 +1838,22 @@ function simpleGroups(){
    panel.classList.toggle('folded',enemiesFolded);
    fold.setAttribute('aria-expanded',String(!enemiesFolded));
    fold.setAttribute('aria-label',foes);
-   fold.textContent=enemiesFolded?'＋':'−'
+   fold.textContent=enemiesFolded?'▸':'▾'
   };
   panel.querySelector('.row small').replaceWith(fold);
   fold.onclick=()=>{enemiesFolded=!enemiesFolded;foldState()};foldState();
+  panel.classList.add('squad');
+  panel.querySelector('.row').classList.add('squadTitle');
+  let rank=0;
   for(const row of panel.querySelectorAll('.enemyRow')){
-   const p=room.enemies[row.dataset.enemy];
-   row.querySelector('.enemyName small').textContent=march+' '+timeLabel(p);
-   row.querySelector('.enemyInfo').insertAdjacentHTML('afterend','<div class="runTrack"><i></i></div>');
-   if(coordinator){
-    row.querySelector('[data-op=start]').textContent='▶ 5:00';
-    row.querySelector('[data-op=reset]').textContent='↻ '+labels[12]
-   }
+   const p=room.enemies[row.dataset.enemy],name=esc(p.name);
+   row.classList.add('runner');
+   row.innerHTML='<span class="rank">'+portrait(p)+'<span class="rankFallback">'+(++rank)+'</span></span>'+
+    '<button class="enemyName" title="'+name+' · '+march+' '+timeLabel(p)+'"><bdi class="rname">'+name+'</bdi><span class="enemyStatus runStatus"><b></b><small></small></span></button>'+
+    (coordinator?'<div class="personalAdjust"><button data-op="start">▶ 5:00</button>'+
+     [-10,-1,1,10].map(n=>'<button data-op="'+n+'" aria-label="'+name+' '+(n>0?'+':'')+n+'s">'+(n>0?'+':'−')+Math.abs(n)+'s</button>').join('')+
+     '<button data-op="reset">↻ '+labels[12]+'</button></div>':'')+
+    '<strong class="enemyTime rclock" dir="ltr"></strong><span class="runTrack" role="progressbar" aria-label="'+name+'"><i></i></span>';
   }
  }
 }
