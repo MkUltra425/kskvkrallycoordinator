@@ -222,8 +222,11 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 .runStatus:empty{display:none}
 .runner:is([data-state=warn],[data-state=now]){--ink:#102239}
 .runner:is([data-state=warn],[data-state=now]) .runTrack{background:#101e3238}
-.runner[data-step=fill]{--ink:#c2a4ff}
-.runner[data-step=fill] .runTrack i{background:#f05252}
+.runner[data-step=fill]{--ink:#f05252}
+#quickEnemies .enemyRow[data-stage=fill]{--ink:#f05252}
+#quickEnemies .enemyRow[data-stage=march]{--ink:#58dacf}
+#quickEnemies .enemyRow[data-stage=arrived]{--ink:#7fe4ad}
+#quickEnemies .enemyRow :is(.enemyTime,.enemyStatus b){color:var(--ink)}
 .runner[data-step=march]{--ink:#58dacf}
 .runner[data-step=arrived]{--ink:#7fe4ad}
 .runner[data-state=done] .rclock{color:var(--ink)!important;font-size:clamp(28px,7vw,40px)!important}

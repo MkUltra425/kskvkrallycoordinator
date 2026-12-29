@@ -15,7 +15,14 @@ try{
  await click('#simpleAction');
  const advance=async n=>{await p.evaluate(n=>window.timer+=n,n);await p.waitForTimeout(300)};
  for(const ms of [7000,3000,1000,29000]){await advance(ms);assert.deepEqual(await sizes(),base)}
- const barColor=team=>p.locator('[data-squad="'+team+'"] .runner .runTrack i').first().evaluate(el=>getComputedStyle(el).backgroundColor);
+ const barColor=async team=>{
+  const colors=await p.locator('[data-squad="'+team+'"] .runner').first().evaluate(row=>[
+   getComputedStyle(row.querySelector('.runTrack i')).backgroundColor,
+   getComputedStyle(row.querySelector('.rclock')).color,
+   getComputedStyle(row.querySelector('.runStatus')).color]);
+  assert.equal(new Set(colors).size,1);
+  return colors[0]
+ };
  assert.equal(await barColor('A'),'rgb(240, 82, 82)');
  for(const width of [320,390,480,768,1440]){
   await p.setViewportSize({width,height:844});
