@@ -293,6 +293,7 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
  #quickTools{gap:5px}
  #quickTools button,#quickOptions summary{padding:7px;font-size:13px}
 }
+.profileBox{padding:12px;border:1px solid #354664;border-radius:12px;background:#111b2c}.profileLine{display:flex;gap:9px;align-items:center}.profileLine input{min-width:0;flex:1}.profileLine button{white-space:nowrap}.profileBox summary{cursor:pointer;color:#a7c9ff;margin-top:9px;font-size:13px}.profileBox small{overflow-wrap:anywhere}.profileBox #ksforget{min-height:28px;font-size:12px;padding:4px 8px}.portrait{width:28px;height:28px;object-fit:cover;border-radius:50%;vertical-align:middle;margin-right:6px;flex:none}.rank .portrait{margin:0;width:100%;height:100%}.rank:has(img:not([hidden])) .rankFallback{display:none}.rank:has(img:not([hidden])){display:block;position:relative}.runner[aria-pressed=true] .rank:has(img:not([hidden])):after{content:'★';color:#ffda71;position:absolute;right:-4px;bottom:-5px;text-shadow:0 1px 3px black;font-size:16px}#ksphoto .portrait{width:40px;height:40px;margin-top:6px}.whoRow .portrait{width:22px;height:22px;margin:0}
 </style></head><body>
 <header><div class="wrap row"><div class="brand"><svg class="emblem" viewBox="0 0 40 44"><path d="M3 6 20 2l17 4v16q0 11-17 20Q3 33 3 22Z" fill="#1b335c"/><path fill="currentColor" stroke="none" d="M9 12h5v4h4v-4h4v4h4v-4h5v8l-3 2v8l-6 4v-7a2 2 0 1 0-4 0v7l-6-4v-8l-3-2Z"/></svg>Rally Coordinator <span class="badge">V2</span></div>
 <div id="simpleBar"><select id="language" aria-label="Language"></select><button id="viewMode"></button></div><div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
@@ -483,7 +484,7 @@ const rel=(s,t)=>Number.isFinite(t)?'T+'+formatMs(t-s.startedAt):'Open';
 const eventCode=s=>JSON.stringify([s?.key,s?.abortAt,s?.handoffAt,Object.entries(s?.events||{}).filter(([,v])=>v.clearedAt).map(([k])=>k)]);
 function receive(data){
  room=norm(data);$('members').textContent=local?'Local demo':Object.keys(room.members||{}).length+' online';
- const key=JSON.stringify([room.players,room.teams,room.settings,room.markers,enemies().map(p=>[p.id,p.name,p.tile,p.marchMs]),eventCode(room.sequence)]);
+ const key=JSON.stringify([room.players,room.teams,room.settings,room.markers,enemies().map(p=>[p.id,p.name,p.tile,p.marchMs,p.avatar||'',p.kingshotId||'']),eventCode(room.sequence)]);
  if(key!==signature){signature=key;render()}
 }
 async function change(mut,onlyPlan=false){
@@ -589,6 +590,7 @@ $('join').onsubmit=async ev=>{
 };
 $('leave').onclick=async()=>{if(ref){try{await Promise.race([ref.child('members/'+sessionId).remove(),new Promise(r=>setTimeout(r,700))])}catch{}}location.href=location.href.split('?')[0].split('#')[0]};
 $('share').onclick=async()=>{
+ if(macLookup||location.protocol==='file:'){box('Share room code','<p>Open the coordinator and join with this code.</p><strong>'+esc(code)+'</strong>');return}
  let url=location.href.split('?')[0].split('#')[0]+'?room='+encodeURIComponent(code);
  try{await navigator.clipboard.writeText(url);toast('Room link copied')}catch{box('Room link','<input id="sharelink" readonly value="'+esc(url)+'">');$('sharelink').select()}
 };
@@ -622,6 +624,70 @@ function putEnemy(d,id,p){
  if(!tileOK(p.tile)||occupied(d,p.tile,id))throw Error('Choose an empty tile outside the castle.');
  d.enemies??={};d.enemies[id]=p
 }
+const macLookup=false; // Replaced only by the loopback launcher.
+let lookupKey='';
+function photoURL(raw){
+ if(typeof raw!=='string'||!raw||raw.length>2048)return '';
+ try{
+  const url=new URL(raw.startsWith('//')?'https:'+raw:raw.startsWith('/')?'https://jeabslist.com'+raw:raw);
+  if(url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&!/^(localhost|.*\.local|\[.*\]|[\d.]+)$/i.test(url.hostname))return url.href
+ }catch{}
+ return ''
+}
+function portrait(p){
+ const url=photoURL(p?.avatar);
+ return url?'<img class="portrait" alt="" referrerpolicy="no-referrer" src="'+esc(url)+'" onerror="this.hidden=true">':''
+}
+function profileFields(p){
+ return '<div class="profileBox"><label for="ksid">Kingshot player ID <small>Optional</small></label><div class="profileLine"><input id="ksid" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Player ID" value="'+esc(p?.kingshotId)+'"><button type="button" id="ksfetch">Look up</button></div>'+
+ '<details id="ksaccess"><summary>Jeabslist API key'+(macLookup?' · Mac Keychain':'')+'</summary><input type="password" id="kskey" placeholder="Session key" aria-label="Jeabslist API key" autocomplete="off"><small>'+(macLookup?'Uses your saved Pull Power key when available. ':'')+'A typed key stays in memory until reload.</small> <button type="button" id="ksforget">Clear typed key</button></details>'+
+ '<div class="profileLine"><span id="ksphoto">'+portrait(p)+'</span><small role="status" id="ksmsg"></small></div></div>'
+}
+function profileSetup(p,name,save){
+ const field=$('ksid'),key=$('kskey'),button=$('ksfetch'),msg=$('ksmsg'),photo=$('ksphoto'),access=$('ksaccess');
+ let avatar=photoURL(p?.avatar),request;
+ if(lookupKey)key.placeholder='Key in use';
+ $('ksforget').onclick=()=>{lookupKey=key.value='';key.placeholder='Session key';msg.textContent='Typed key cleared.'};
+ const cancel=()=>{request?.abort();request=null;button.disabled=save.disabled=false};
+ field.oninput=()=>{cancel();avatar='';photo.replaceChildren();msg.textContent=''};
+ $('modal').addEventListener('close',cancel,{once:true});
+ field.onkeydown=key.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();button.click()}};
+ button.onclick=async()=>{
+  const id=field.value.trim(),before=name.value;
+  if(!/^[0-9]{1,15}$/.test(id)){msg.textContent='Enter a numeric Kingshot ID.';field.focus();return}
+  const token=key.value.trim()||lookupKey;
+  if(!macLookup&&!token){access.open=true;key.focus();msg.textContent='Enter your Jeabslist API key, then select Look up.';return}
+  const ctrl=request=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),20000);
+  button.disabled=save.disabled=true;msg.textContent='Looking up player…';
+  try{
+   const res=await fetch(macLookup?location.pathname:'https://jeabslist.com/api/v1/players/'+id+'?refresh=1',{
+    ...(macLookup?{method:'POST',body:JSON.stringify({id}),headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})}}:{headers:{Authorization:'Bearer '+token,Accept:'application/json'}}),
+    signal:ctrl.signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error'
+   });
+   if(request!==ctrl)return;
+   if(!res.ok){
+    if(res.status===401||res.status===403)access.open=true;
+    msg.textContent=({401:'Enter a valid Jeabslist API key.',402:'Jeabslist Premium required.',403:'Check your Jeabslist API access.',404:'Player not found.',429:'Rate limit reached. Try again later.'})[res.status]||'Lookup unavailable. Enter the name manually.';return
+   }
+   const json=await res.json(),v=json.data?.player??json.player??json.data??json;
+   if(request!==ctrl||!field.isConnected)return;
+   if(typeof v?.name!=='string'||!v.name.trim()||String(v.governor_id??v.player_id??id)!==id){msg.textContent='No matching profile. Check the ID.';return}
+   lookupKey=token;key.value='';key.placeholder=token?'Key in use':'Session key';access.open=false;
+   avatar=[v.avatar_url,v.avatarUrl,v.avatar?.url,v.avatar,v.avatar_image,v.profile_image_url,v.headimgurl,v.head_img,v.headUrl,v.portrait_url,v.photo_url,v.photo].map(photoURL).find(Boolean)||'';
+   if(name.value===before)name.value=v.name.trim().slice(0,32);
+   photo.innerHTML=portrait({avatar});
+   msg.textContent=v.name+(avatar?'':' · No avatar URL returned');
+   if(photo.firstChild)photo.firstChild.addEventListener('error',()=>{msg.textContent=v.name+' · Avatar unavailable'})
+  }catch{if(ctrl===request)msg.textContent=macLookup?'Lookup failed. Check your connection or enter a name.':'Browser lookup failed. Try the Mac app or enter a name.'}
+  finally{clearTimeout(timeout);if(ctrl===request){button.disabled=save.disabled=false;request=null}}
+ };
+ return ()=>{
+  const kingshotId=field.value.trim();
+  if(kingshotId&&!/^[0-9]{1,15}$/.test(kingshotId)){msg.textContent='Use digits only or clear the ID.';field.focus();return null}
+  return kingshotId?{kingshotId,...(avatar?{avatar}:{})}:{}
+ }
+}
+
 function enemyForm(id='',tile=''){
  const old=room.enemies?.[id];
  if(!coordinator){
@@ -637,13 +703,14 @@ function enemyForm(id='',tile=''){
  const selected=old?.tile||tile||(slots.includes('5,10')?'5,10':slots[0]);
  const running=old&&enemyState(old,now()).key==='fill';
  box(old?'Edit enemy':'Add enemy',
-  '<form id="enemyForm" class="stack"><label>Enemy name<input id="ename" required maxlength="32" value="'+esc(old?.name)+'" placeholder="Rally leader"></label>'+
+  '<form id="enemyForm" class="stack">'+profileFields(old)+'<label>Enemy name<input id="ename" required maxlength="32" value="'+esc(old?.name)+'" placeholder="Rally leader"></label>'+
   '<div class="row"><label>March to castle<input id="emarch" required maxlength="8" placeholder="m:ss" value="'+(old?timeLabel(old):'')+'"></label><label>Map tile<select id="etile">'+slots.map(k=>option(k,posLabel(k),selected)).join('')+'</select></label></div>'+
   '<div id="emwarn" class="warn"></div>'+
   (running?'<label>Set rally time remaining<input id="eremain" placeholder="Leave blank to keep counting" maxlength="8"></label>':'')+
   (!old?'<label class="flex"><input type="checkbox" id="estart"> Start 5:00 rally on save</label>':'')+
   '<p class="sub">Track this enemy independently of your team’s GO. You can drag the red city to reposition it.</p>'+
   '<div class="row">'+(old?'<button type="button" id="eremove" class="danger">Remove</button>':'')+'<button class="primary full" id="esave">Save enemy</button></div></form>');
+ const profile=profileSetup(old,$('ename'),$('esave'));
  $('emarch').oninput=()=>$('emwarn').textContent=parseMarch($('emarch').value)>600000?'March exceeds 10:00. Check the time.':'';
  $('emarch').oninput();
  if(old)$('eremove').onclick=()=>{
@@ -656,12 +723,13 @@ function enemyForm(id='',tile=''){
   const remaining=$('eremain')?.value.trim(),start=$('estart')?.checked,key=id||'enemy_'+uid();
   if(!name||!marchMs)return fail(Error('Enter a name and positive march time, e.g. 0:35.'));
   if(remaining&&parseMarch(remaining)==null)return fail(Error('Use m:ss or seconds for remaining time.'));
+  const identity=profile();if(!identity)return;
   $('esave').disabled=true;
   run(async()=>{try{
    await change(d=>{
     const p=d.enemies?.[key],t=now();
     if(id&&!p)throw Error('Enemy no longer exists.');
-    const next={...p,name,marchMs,tile};
+    const next={...p,name,marchMs,tile};delete next.avatar;delete next.kingshotId;Object.assign(next,identity);
     if((start||remaining)&&!local&&!clockReady)throw Error('Waiting for Firebase time.');
     if(start){next.launchAt=t+300000;next.runId=uid()}
     if(remaining){
@@ -697,7 +765,7 @@ function enemyPanel(){
  if($('addEnemy'))$('addEnemy').onclick=()=>enemyForm();
  if(!enemies().length)return;
  panel.innerHTML='<div class="row"><h3>Enemy rallies</h3><small>Tracked manually</small></div>'+enemies().map(p=>
-  '<div class="enemyRow" data-enemy="'+esc(p.id)+'"><div class="enemyInfo"><strong class="enemyTime"></strong><button class="enemyName"><b class="clip">'+esc(p.name)+'</b><small>'+timeLabel(p)+' march · '+posLabel(p.tile)+'</small></button><div class="enemyStatus"><b></b><small></small></div></div>'+
+  '<div class="enemyRow" data-enemy="'+esc(p.id)+'"><div class="enemyInfo"><strong class="enemyTime"></strong><button class="enemyName">'+portrait(p)+'<b class="clip">'+esc(p.name)+'</b><small>'+timeLabel(p)+' march · '+posLabel(p.tile)+'</small></button><div class="enemyStatus"><b></b><small></small></div></div>'+
   (coordinator?'<div class="enemyActions"><button class="mini" data-op="start">Start 5:00</button>'+[-10,-1,1,10].map(n=>'<button class="mini" data-op="'+n+'">'+(n>0?'+':'−')+Math.abs(n)+'s</button>').join('')+'<button class="mini" data-op="reset">Reset</button></div>':'')+'</div>').join('');
  panel.onclick=ev=>{
   const row=ev.target.closest('[data-enemy]'),button=ev.target.closest('button');if(!row||!button)return;
@@ -749,12 +817,13 @@ function edit(id='',tile='',existing=false){
  const existingSelect=tile&&!existing&&!old?'<label>Existing player<select id="existing">'+option('','New player','')+roster.map(v=>option(v.id,v.name+' · '+posLabel(v.tile))).join('')+'</select></label>':'';
  box(old?'Edit player':tile?posLabel(tile):'New player',
  (existingSelect?'<button id="enemyHere" class="danger full">+ Enemy on this tile</button>':'')+'<form class="stack" id="playerForm">'+existingSelect+
- '<div id="fields" class="stack"><label>Name<input required id="pname" maxlength="32" value="'+esc(p.name)+'"></label>'+
+ '<div id="fields" class="stack">'+profileFields(p)+'<label>Name<input required id="pname" maxlength="32" value="'+esc(p.name)+'"></label>'+
  '<div class="row"><label>March time<input id="march" required placeholder="m:ss" maxlength="8" value="'+(p.marchMs?formatMarch(p.marchMs):'')+'"></label><label>Team<select id="pteam">'+Object.keys(room.teams).map(t=>option(t,'Team '+t,p.team)).join('')+'</select></label></div>'+
  '<div id="warning" class="warn"></div><div class="row"><label>Tile<select id="ptile">'+tileList.map(k=>option(k,posLabel(k),tile||p.tile||'')).join('')+'</select></label>'+
  '<label>Role<select id="prole">'+option('leader','Leader',p.role)+option('backup','Backup',p.role)+'</select></label></div>'+
  '<label>Notes<input id="notes" maxlength="100" value="'+esc(p.notes)+'"></label></div>'+
  '<div class="row">'+(old?'<button type="button" class="danger" id="remove">Remove</button>':'')+'<button class="primary full" id="save">Save player</button></div></form>');
+ const profile=profileSetup(p,$('pname'),$('save'));
  if($('enemyHere'))$('enemyHere').onclick=()=>enemyForm('',tile);
  if($('existing'))$('existing').onchange=()=>{
   const placing=!!$('existing').value;$('fields').hidden=placing;$('march').required=$('pname').required=!placing;$('save').textContent=placing?'Place player':'Save player'
@@ -767,12 +836,13 @@ function edit(id='',tile='',existing=false){
  });
  $('playerForm').onsubmit=ev=>{
   ev.preventDefault();const other=$('existing')?.value;
-  const data={name:$('pname').value.trim(),marchMs:parseMarch($('march').value),team:$('pteam').value,tile:$('ptile').value||null,role:$('prole').value,notes:$('notes').value.trim()};
+  const identity=other?{}:profile();if(!identity)return;
+  const data={...identity,name:$('pname').value.trim(),marchMs:parseMarch($('march').value),team:$('pteam').value,tile:$('ptile').value||null,role:$('prole').value,notes:$('notes').value.trim()};
   if(!other&&(!data.name||!data.marchMs))return fail(Error('Use a name and a positive march time such as 0:28.'));
   const key=other||id||uid();$('save').disabled=true;
   run(async()=>{try{await change(d=>{
    if((other||id)&&!d.players[key])throw Error('Player no longer exists.');
-   if(id&&['name','team','marchMs','tile','role','notes'].some(k=>(old[k]??null)!==(d.players[key][k]??null)))throw Error('Player changed. Reopen to edit.');
+   if(id&&['name','team','marchMs','tile','role','notes','avatar','kingshotId'].some(k=>(old[k]??null)!==(d.players[key][k]??null)))throw Error('Player changed. Reopen to edit.');
    put(d,key,other?{...d.players[key],tile}:data)
   },true);$('modal').close()}finally{if($('save'))$('save').disabled=false}})
  }
@@ -828,7 +898,7 @@ function draggable(el,p){
 }
 function details(p){
  if(!p)return;
- box(p.name,'<p>Team '+esc(p.team)+' · '+posLabel(p.tile)+' · March '+timeLabel(p)+'</p><p>'+esc(p.notes)+'</p><div id="detailStage"></div>');
+ box(p.name,portrait(p)+'<p>Team '+esc(p.team)+' · '+posLabel(p.tile)+' · March '+timeLabel(p)+'</p><p>'+esc(p.notes)+'</p><div id="detailStage"></div>');
  $('detailStage').dataset.player=p.id
 }
 $('clear').onclick=()=>{
@@ -871,7 +941,7 @@ function timeline(){
    const initial=live?'…':formatMs(e.launchAt-s.startedAt);
    const player=room.players[e.id],loc=player.tile?posLabel(player.tile).replace(' · ',' '):'Unplaced';
    chart+='<div class="gline"><div class="glabel" title="'+name+' · '+planned+'"><div class="gtime'+(initial.length>4?' long':'')+'" id="timer-'+e.id+'" role="timer" aria-label="'+name+'">'+initial+'</div>'+
-    '<button class="gname person" data-id="'+esc(e.id)+'" aria-label="'+(can?'Edit ':'View ')+name+'"><span class="whoRow"><b class="clip">'+name+'</b>'+pencil+'</span>'+
+    '<button class="gname person" data-id="'+esc(e.id)+'" aria-label="'+(can?'Edit ':'View ')+name+'"><span class="whoRow">'+portrait(room.players[e.id])+'<b class="clip">'+name+'</b>'+pencil+'</span>'+
     '<small class="location '+(player.tile?'':'warn')+'">'+timeLabel(player)+' · '+loc+'</small>'+
     '<small class="stage" id="g-'+e.id+'" style="--sc:#bed1ea">'+(live?'':'After GO')+'</small></button></div><div class="track">'+bars.map(seg).join('')+'</div></div>'
   }
@@ -881,7 +951,7 @@ function timeline(){
  const header='<div class="row timelineHeader"><div><h2>Stage timeline</h2><div class="sub">'+roster.length+' player'+(roster.length===1?'':'s')+' · '+unplaced+' unplaced</div></div>'+(coordinator?'<div class="rosterActions"><button class="danger" id="addEnemy">+ Add enemy</button>'+(can?'<button class="primary" id="add">+ Add player</button>':'')+'</div>':'<small>T+0:00 = GO</small>')+'</div>';
  const gantt=rows.length?'<div class="strip">'+summary+'</div><div class="key">'+Object.entries(stages).filter(([k])=>k!=='home').map(([,v])=>'<span><i class="dot" style="--team:'+v[1]+'"></i>'+v[0]+'</span>').join('')+'</div><div class="scroller"><div class="chart">'+chart+'<div id="rail"><div id="now" data-span="'+span+'" '+(live?'':'hidden')+'></div></div></div></div>':'<p class="muted">Add a leader with a march time to see the schedule.</p>';
  const extras=extra.length?'<div class="sectionLabel">Outside this sequence · '+extra.length+'</div>'+extra.map(p=>
-  '<button class="person" data-id="'+esc(p.id)+'"><span class="identity"><b>'+esc(p.name)+'</b><small>'+posLabel(p.tile)+' · '+(p.role==='backup'?'Backup':!p.marchMs?'Missing march time':'Standby')+'</small></span>'+badge(p.team)+'<span class="'+(p.marchMs?'':'warn')+'">'+timeLabel(p)+'</span>'+pencil+'</button>').join(''):'';
+  '<button class="person" data-id="'+esc(p.id)+'"><span class="identity">'+portrait(p)+'<b>'+esc(p.name)+'</b><small>'+posLabel(p.tile)+' · '+(p.role==='backup'?'Backup':!p.marchMs?'Missing march time':'Standby')+'</small></span>'+badge(p.team)+'<span class="'+(p.marchMs?'':'warn')+'">'+timeLabel(p)+'</span>'+pencil+'</button>').join(''):'';
  const hint=can?'Select a name to edit or drag it onto the map. Times start at GO.':'Tap a name for player details or a bar for timing.';
  $('timeline').innerHTML=header+'<section id="enemyPanel"></section>'+gantt+extras+'<div class="rosterFooter"><small>'+hint+'</small>'+(can&&!local?'<button id="import">Import from old room</button>':'')+'</div>';
  enemyPanel();
@@ -897,7 +967,7 @@ function timeline(){
  all('.seg').forEach(el=>el.onclick=()=>toast(el.dataset.tip))
 }
 function listView(){
- $('list').innerHTML='<div class="row" style="margin-bottom:14px"><h2>Launch order</h2><span class="sub">'+seq.entries.length+' active</span></div>'+seq.entries.map(e=>'<div class="listrow"><div class="row"><div class="flex">'+badge(e.team)+'<b>'+esc(room.players[e.id].name)+'</b><small>'+formatMarch(e.marchMs)+' march</small></div><b class="stage" id="l-'+e.id+'">'+(e.defender?'Garrison':'Launch '+rel(seq,e.launchAt))+'</b></div><div class="progress"><i id="bar-'+e.id+'" style="width:'+(live?'0':'100')+'%;--sc:'+color(e.team)+'"></i></div></div>').join('')+roster.filter(p=>p.role==='backup'||!p.marchMs).map(p=>'<p class="muted">'+esc(p.name)+' · '+(p.role==='backup'?'Backup':'Missing march time')+'</p>').join('')
+ $('list').innerHTML='<div class="row" style="margin-bottom:14px"><h2>Launch order</h2><span class="sub">'+seq.entries.length+' active</span></div>'+seq.entries.map(e=>'<div class="listrow"><div class="row"><div class="flex">'+badge(e.team)+portrait(room.players[e.id])+'<b>'+esc(room.players[e.id].name)+'</b><small>'+formatMarch(e.marchMs)+' march</small></div><b class="stage" id="l-'+e.id+'">'+(e.defender?'Garrison':'Launch '+rel(seq,e.launchAt))+'</b></div><div class="progress"><i id="bar-'+e.id+'" style="width:'+(live?'0':'100')+'%;--sc:'+color(e.team)+'"></i></div></div>').join('')+roster.filter(p=>p.role==='backup'||!p.marchMs).map(p=>'<p class="muted">'+esc(p.name)+' · '+(p.role==='backup'?'Backup':'Missing march time')+'</p>').join('')
 }
 function showTab(t){
  if(t!=='castle')grounds.stop();tab=t;$('session').dataset.tab=t;$('layout').hidden=t==='list';$('terrain').hidden=$('side').hidden=t!=='castle';$('list').hidden=t!=='list';$('timeline').hidden=t==='list';
@@ -1556,7 +1626,7 @@ function simpleGroups(){
  for(const p of roster){
   const b=document.createElement('button');b.style.borderLeft='5px solid '+color(p.team);
   b.textContent=p.team+' · '+p.name+' · '+(p.role==='backup'?backup:timeLabel(p))+(live?'  ⓘ':'  ✎');
-  b.onclick=()=>live?details(p):edit(p.id);$('quickRoster').append(b)
+  b.insertAdjacentHTML('afterbegin',portrait(p));b.onclick=()=>live?details(p):edit(p.id);$('quickRoster').append(b)
  }
  $('quickImport').hidden=!$('import');$('quickImport').onclick=()=>$('import')?.click();
  if(enemies().length>Number($('quickEnemies').dataset.count||0))enemiesFolded=false;
@@ -1594,7 +1664,7 @@ function drawSimple(){
  runners=entries.map((e,i)=>{
   const row=document.createElement('button'),selected=e.id===mine;
   row.className='runner';row.dataset.id=e.id;row.setAttribute('aria-pressed',String(selected));
-  row.innerHTML='<span class="rank">'+(selected?'★':i+1)+'</span><div style="min-width:0"><bdi class="rname">'+esc(room.players[e.id].name)+'</bdi><span class="launchWord" dir="auto">'+labels[11]+'</span><span class="runStatus" dir="auto"></span></div><span class="rclock" dir="ltr"></span><span class="runTrack" role="progressbar"><i></i></span>';
+  row.innerHTML='<span class="rank">'+portrait(room.players[e.id])+'<span class="rankFallback">'+(selected?'★':i+1)+'</span></span><div style="min-width:0"><bdi class="rname">'+esc(room.players[e.id].name)+'</bdi><span class="launchWord" dir="auto">'+labels[11]+'</span><span class="runStatus" dir="auto"></span></div><span class="rclock" dir="ltr"></span><span class="runTrack" role="progressbar"><i></i></span>';
   row.onclick=()=>{chooseMe(selected?'':e.id);window.scrollTo(0,0)};
   return {e,row,clock:row.querySelector('.rclock'),selected,track:row.lastElementChild,status:row.querySelector('.runStatus')}
  });
