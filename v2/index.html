@@ -381,9 +381,10 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 .enemyQuick:has(button:not([hidden])):has([data-op=start]:not([hidden])) button[data-op=start]{background:#762a3b;border-color:#b34257}
 .enemyRow,.listrow[role=button]{cursor:pointer}
 @media(max-width:420px){.enemyQuick button{max-width:75px;font-size:12px;white-space:normal;padding:3px}}
+#cueSettings{padding:4px;min-width:34px;min-height:34px;font-size:16px}#clipInput{max-width:100%}@media(max-width:425px){.simple #language{max-width:70px}.simple .brand{font-size:12px}}
 </style></head><body>
 <header><div class="wrap row"><div class="brand"><svg class="emblem" viewBox="0 0 40 44"><path d="M3 6 20 2l17 4v16q0 11-17 20Q3 33 3 22Z" fill="#1b335c"/><path fill="currentColor" stroke="none" d="M9 12h5v4h4v-4h4v4h4v-4h5v8l-3 2v8l-6 4v-7a2 2 0 1 0-4 0v7l-6-4v-8l-3-2Z"/></svg>Rally Coordinator <span class="badge">V2</span></div>
-<div id="simpleBar"><select id="language" aria-label="Language"></select><button id="viewMode"></button></div><div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
+<div id="simpleBar"><button id="cueSettings" aria-label="Countdown sound" title="Countdown sound">🔊</button><select id="language" aria-label="Language"></select><button id="viewMode"></button></div><div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
 <main class="wrap">
 <section class="panel" id="quickJoin">
 <h1 id="quickTitle"></h1>
@@ -513,14 +514,82 @@ function fail(err){const msg=err.message||String(err);if($('modal').open)$('fail
 function enableAudio(){
  try{audio??=new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{})}catch{}
 }
-function signal(){
- try{navigator.vibrate?.([160,100,160])}catch{}
- if(audio?.state==='running')for(let i=0;i<3;i++){
-  const osc=audio.createOscillator(),gain=audio.createGain(),a=audio.currentTime+i*.19;
-  osc.frequency.value=740+i*95;osc.connect(gain);gain.connect(audio.destination);
-  gain.gain.setValueAtTime(.13,a);gain.gain.exponentialRampToValueAtTime(.0001,a+.16);osc.start(a);osc.stop(a+.17)
+// Original mechanical countdown and air horn, rendered once at the device sample rate.
+let customClip=null,stockClip=null,goOffset=3,cueMuted=false,playing=null,cueId='',previewing=false;
+function raceCue(){
+ if(stockClip)return stockClip;
+ const rate=audio.sampleRate,buf=audio.createBuffer(1,Math.ceil(rate*3.65),rate),out=buf.getChannelData(0);
+ const tau=2*Math.PI;
+ for(let n=0;n<3;n++){
+  let prev=0;
+  for(let j=0;j<rate*.16;j++){
+   const t=j/rate,noise=Math.random()*2-1;
+   out[n*rate+j]=.34*(noise-prev)*Math.exp(-95*t)+.47*Math.sin(tau*(710*t+9*(1-Math.exp(-150*t))))*Math.exp(-36*t);
+   prev=noise
+  }
  }
+ for(let j=0;j<rate*.65;j++){
+  const t=j/rate,w=tau*(318*t-.65*(1-Math.exp(-40*t))),env=Math.min(1,t*120)*Math.min(1,(.65-t)*6);
+  out[rate*3+j]=env*(.38*Math.tanh(2*Math.sin(w))+.18*Math.sin(2.014*w)+.12*Math.sin(3.03*w)+.035*(Math.random()*2-1))
+ }
+ return stockClip=buf
 }
+function silenceCue(){
+ if(playing){playing.onended=null;try{playing.stop()}catch{}playing.disconnect();playing=null}
+ previewing=false
+}
+function playCue(seconds,preview=false){
+ if(audio?.state!=='running')return false;
+ const lead=customClip?goOffset:3,buf=customClip||raceCue();
+ if(lead-seconds>=buf.duration)return false;
+ silenceCue();
+ const src=audio.createBufferSource();src.buffer=buf;src.connect(audio.destination);
+ src.onended=()=>{src.disconnect();if(playing===src){playing=null;previewing=false}};
+ playing=src;previewing=preview;
+ src.start(audio.currentTime+Math.max(0,seconds-lead),Math.max(0,lead-seconds));
+ return true
+}
+function syncCue(t){
+ const target=live&&(local||connected&&clockReady)&&seq.entries.filter(e=>!e.defender).sort((a,b)=>a.launchAt-b.launchAt).find(e=>mine?e.id===mine:coordinator);
+ const id=target?seq.key+'/'+target.id:'';
+ if(cueId!==id){if(!previewing)silenceCue();cueId=id;alerted=sounded=''}
+ if(!target)return;
+ const left=(target.launchAt-t)/1000;
+ if(left>0&&left<=3&&alerted!==id){alerted=id;try{navigator.vibrate?.([160,100,160])}catch{}}
+ if(left<=0&&left>-.5&&alerted!==id+'!'){alerted=id+'!';try{navigator.vibrate?.([400])}catch{}}
+ if(!cueMuted&&sounded!==id&&left<=(customClip?goOffset:3)+.2&&left>-.35&&playCue(left))sounded=id
+}
+$('cueSettings').onclick=()=>{
+ enableAudio();
+ box('Countdown sound','<div class="stack"><p class="sub">Pin a player to hear their launch. With no pin, the coordinator hears the first launch.</p><div class="row"><b id="cueName"></b><button id="muteCue"></button></div><button class="primary" id="testCue">▶ Test countdown</button><label>Custom countdown clip<input type="file" id="clipInput" accept="audio/*"></label><small>Use a short audio file from your device. It stays in this tab until reload.</small><label id="goLabel">Seconds from clip start to GO<input type="number" id="goPoint" step="0.01" min="0" value="'+goOffset+'"></label><button id="stock">Use built-in sound</button></div>');
+ const update=()=>{
+  $('cueName').textContent=customClip?'Custom clip':'Race start';
+  $('muteCue').textContent=cueMuted?'Unmute':'Mute';
+  $('cueSettings').textContent=cueMuted?'🔇':'🔊';
+  $('stock').hidden=$('goLabel').hidden=!customClip;
+  $('goPoint').value=goOffset
+ };
+ const stop=()=>{silenceCue();sounded=''};
+ $('muteCue').onclick=()=>{cueMuted=!cueMuted;stop();update()};
+ $('testCue').onclick=async()=>{
+  try{enableAudio();await audio.resume();if(!playCue(customClip?goOffset:3,true))throw Error()}
+  catch{fail(Error('Audio unavailable. Check browser audio permissions.'))}
+ };
+ $('clipInput').onchange=async ev=>{
+  const input=ev.target,file=input.files[0];if(!file)return;
+  try{
+   if(file.size>8000000)throw Error();
+   const buf=await audio.decodeAudioData(await file.arrayBuffer());
+   if(!input.isConnected)return;
+   if(buf.duration>15||buf.duration<.1)throw Error();
+   stop();customClip=buf;goOffset=buf.duration>3?3:0;cueMuted=false;$('fail').textContent='';update()
+  }catch{if(input.isConnected)fail(Error('Choose a playable audio clip up to 15 seconds and 8 MB.'))}
+ };
+ $('goPoint').onchange=ev=>{stop();goOffset=Math.max(0,Math.min(customClip.duration-.01,Number(ev.target.value)||0));update()};
+ $('stock').onclick=()=>{stop();customClip=null;goOffset=3;$('clipInput').value='';$('fail').textContent='';update()};
+ $('modal').addEventListener('close',()=>{if(previewing)silenceCue()},{once:true});
+ update()
+};
 // Absolute deadlines survive suspension, late joins and reconnects.
 function schedule(data,start=0,counter=false){
  const ps=players(data).filter(p=>p.role!=='backup'&&p.marchMs>0&&(!counter||p.team==='A'));
@@ -663,7 +732,7 @@ async function change(mut,onlyPlan=false){
  }
 }
 function run(fn){return Promise.resolve().then(fn).catch(fail)}
-function fireSequence(counter=false){
+function fireSequence(counter=false){enableAudio();
  if(!local&&!clockReady)return toast('Waiting for Firebase time.');
  const old=seq?.key;
  run(()=>change(d=>{
@@ -768,7 +837,7 @@ $('share').onclick=async()=>{
 };
 $('generate').onclick=generateCode;generateCode();
 const query=new URLSearchParams(location.search).get('room');if(query)$('room').value=query.toUpperCase();
-$('practice').onclick=()=>{
+$('practice').onclick=()=>{enableAudio();
  const d=newRoom();local=coordinator=true;code='SAMPLE';user='Practice';
  enter();receive(d)
 };
@@ -1265,11 +1334,11 @@ function status(b,large=false){
 function ink(el,text,col){if(el){if(el.textContent!==text)el.textContent=text;el.style.setProperty('--sc',col)}}
 function tick(){
  if(!visible||!seq)return;
- if(!local&&!clockReady){syncAdjustments(now());if(simple){tickSimple(now());syncEnemies(now())}return}
+ if(!local&&!clockReady){syncCue(now());syncAdjustments(now());if(simple){tickSimple(now());syncEnemies(now())}return}
  const t=now(),s=seq;
  if(live&&$('now'))$('now').style.left=Math.min(100,Math.max(0,(t-s.startedAt)*100/Number($('now').dataset.span)))+'%';
  if(performance.now()-lastUpdate<90&&lastUpdate)return;
- lastUpdate=performance.now();syncAdjustments(t);if(simple)tickSimple(t);syncEnemies(t);
+ lastUpdate=performance.now();syncCue(t);syncAdjustments(t);if(simple)tickSimple(t);syncEnemies(t);
  const own=s.entries.find(e=>e.id===mine);
  if(!coordinator&&!own)ink($('mine'),room.players[mine]?'Standby':'Pick your player above',stages.wait[1]);
  if(!live){
@@ -1316,7 +1385,7 @@ function tick(){
    if(left>0)txt='Launch in '+formatMs(left);
    else if(left>-1000&&!e.defender)txt='LAUNCH NOW';
    ink($('mine'),txt,left<=3000&&left>0?stages.fill[1]:col);
-   if(left<=3000&&left>0&&alerted!==s.key+mine){alerted=s.key+mine;signal()}
+
   }
  });
  $('holder').textContent=held.length?'Team '+held[0]+' · In Castle':'CASTLE';
@@ -1957,13 +2026,6 @@ function drawSimple(){
  action.onclick=()=>live?abort():fireSequence();
  lastShown='';
 }
-function launchTone(){
- try{navigator.vibrate?.([400])}catch{}
- if(audio?.state!=='running')return;
- const osc=audio.createOscillator(),g=audio.createGain(),a=audio.currentTime;
- osc.frequency.value=1140;osc.connect(g);g.connect(audio.destination);
- g.gain.setValueAtTime(.15,a);g.gain.exponentialRampToValueAtTime(.001,a+.42);osc.start(a);osc.stop(a+.43)
-}
 function tickSimple(t){
  const synced=local||connected&&clockReady;
  if(live)for(const el of all('.squadTitle [data-arrival]')){
@@ -2004,10 +2066,7 @@ function tickSimple(t){
    if(status.textContent!==label)status.textContent=label
   }
   if(row.dataset.state!==phase)row.dataset.state=phase;
-  if(!selected||!live||!synced)continue;
-  const key=seq.key+e.id;
-  if(phase==='warn'&&alerted!==key){alerted=key;signal()}
-  if(phase==='now'&&sounded!==key){sounded=key;launchTone()}
+
  }
  const occupant=runners.find(o=>o.row.dataset.step==='hold');
  const badge=!synced?'⚠ '+labels[17]:occupant?'♜ '+groupText[language].split('|')[0]+' '+occupant.e.team+' · '+inCastle:done?labels[15]:live?'● '+arrivals+' / '+runners.length:'◷ '+labels[9];

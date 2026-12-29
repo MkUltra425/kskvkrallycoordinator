@@ -387,6 +387,7 @@ await offset(12);await l.waitForFunction(()=>room.teams.B.arriveOffsetSecs===12)
 await screens('planning');
 await click(c,'#go');await tick(40000);assert(await l.locator('#mine').innerText().then(x=>x.includes('RALLYING')));
 await screens('live');await click(c,'#abort');await click(c,'#skip');await tick(50000);await click(c,'#go');
+await c.waitForFunction(()=>live&&seq.startedAt===window.fake);
 const s=data.sequence;assert.equal(s.startedAt,shared+50000);assert.equal(s.baseLaunchAt,s.startedAt+10000);assert.equal(s.fill,0);
 for(let [name,sec] of Object.entries({MkULTRA:7,Raven:3,Atlas:5,Nova:0,Orion:7})){
  const e=s.entries.find(x=>x.id===id(name));assert.equal(e.launchAt-s.baseLaunchAt,sec*1000);assert.equal(e.launchAt+e.marchMs-s.baseLaunchAt,(e.team==='A'?35:47)*1000)
