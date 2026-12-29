@@ -88,6 +88,11 @@ await click(c,'#side [data-step="-1"]');await tick(0);await click(c,'#quickOptio
 await click(c,'#quickEnemy');await c.fill('#ksid','222');await click(c,'#ksfetch');await c.waitForSelector('#ksphoto img');assert.equal(await c.inputValue('#ename'),'Red Keep');await c.fill('#emarch','0:36');await click(c,'#estart');await click(c,'#esave');await tick(0);
 await l.waitForSelector('.enemyName img');assert(!JSON.stringify(data).includes(fakeKey));assert.equal(await l.innerText('#quickEnemies .enemyTime'),'5:00');
 assert.equal(await l.locator('.enemyActions').count(),0);
+for(const page of [c,l]){
+ const enemy=await page.locator('#quickEnemies').boundingBox();
+ const teams=await page.locator('#runners').boundingBox();
+ assert(enemy.y>=teams.y+teams.height && enemy.x===teams.x && enemy.width===teams.width);
+}
 await click(c,'#quickEnemies [data-op="-10"]');await tick(0);
 assert.equal(await l.innerText('#quickEnemies .enemyTime'),'4:50');
 await click(c,'#simpleAction');await tick(0);

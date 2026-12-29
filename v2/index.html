@@ -281,13 +281,7 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 .squad .rclock{font-size:clamp(40px,6vw,56px)}
 #quickEnemies .enemyActions button{min-height:36px}
 #quickEnemies .enemyActions button[data-op=reset]{flex:auto}
-@media(min-width:950px){
- #launchOnly.hasEnemy{max-width:1170px}
- .hasEnemy #simpleGrid{grid-template-columns:minmax(0,1.55fr) minmax(355px,1fr)}
- #quickEnemies{position:sticky;top:12px}
-}
 @media(max-width:949px){
- #quickEnemies{grid-row:1}
  .squad .runner{padding:8px 10px}
  #simpleHint{margin-bottom:8px}
  #quickTools{gap:5px}
@@ -1681,7 +1675,6 @@ function simpleGroups(){
  if(enemies().length>Number($('quickEnemies').dataset.count||0))enemiesFolded=false;
  $('quickEnemies').dataset.count=enemies().length;
  $('quickEnemies').hidden=!enemies().length;
- $('launchOnly').classList.toggle('hasEnemy',!!enemies().length);
  relocate('side','quickSetup');$('side').hidden=false;relocate('flash','quickFlash');relocate('enemyPanel','quickEnemies');
  const panel=$('enemyPanel');
  if(enemies().length){
