@@ -253,7 +253,47 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
  #simpleHint{margin-bottom:12px;font-size:13px}#simpleState{font-size:12px}
  #runners{gap:8px}#quickJoin{margin-top:5vh}
 }
-.launchWord{display:none}.runner[data-state=now] .launchWord{display:block;color:#123d2a;font-weight:800;font-size:15px;white-space:normal;overflow-wrap:anywhere}</style></head><body>
+.launchWord{display:none}.runner[data-state=now] .launchWord{display:block;color:#123d2a;font-weight:800;font-size:15px;white-space:normal;overflow-wrap:anywhere}#quickTools{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+#quickTools button,#quickOptions summary{font-size:14px;padding:9px 12px;min-height:40px}
+#quickOptions{margin-left:auto;position:relative}
+#quickOptions summary{cursor:pointer;font-weight:600;color:#cad7ef}
+#quickOptions[open]{order:3;flex-basis:100%}
+#quickRoster{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:6px;margin:8px 0}
+#quickRoster button{text-align:left;overflow-wrap:anywhere}
+#quickEnemies #enemyPanel{margin:0;--ink:#ff7084;padding:14px}
+#quickEnemies .folded .enemyRow{display:none}
+#quickEnemies .row button{padding:2px 9px;min-height:30px;color:#ffabb5}
+#quickEnemies .runTrack{background:#533040;height:7px;margin:7px 0}
+#quickEnemies .enemyTime{font-size:clamp(26px,6vw,35px)}
+#quickEnemies .enemyName b{font-size:17px;white-space:normal;overflow-wrap:anywhere}
+#quickEnemies .enemyStatus{max-width:115px;overflow-wrap:anywhere}
+#quickEnemies .enemyStatus small{font-size:14px;font-weight:650}
+#quickEnemies .enemyInfo{grid-template-columns:auto minmax(0,1fr) auto}
+#simpleGrid{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)}
+#simpleGrid>*{min-width:0}
+.squad{display:grid;gap:6px;min-width:0}
+.squadTitle{display:flex;justify-content:space-between;align-items:center;color:color-mix(in srgb,var(--squad) 76%,white);background:color-mix(in srgb,var(--squad) 17%,#0d1119);border-radius:9px;padding:8px 14px;font-size:17px}
+.squadTitle span{font-weight:650;font-size:14px;font-variant-numeric:tabular-nums}
+.squad .runner{border-left:5px solid var(--squad);border-radius:10px;min-height:0;padding:10px 14px;row-gap:6px!important}
+.squad .runner[data-state=wait],.squad .runner[data-state=ready]{--ink:var(--squad)}
+.squad .runner[aria-pressed=true]:is([data-state=wait],[data-state=ready],[data-state=done]){border-color:var(--squad);background:color-mix(in srgb,var(--squad) 18%,#0d1119)}
+.squad .runner[aria-pressed=true] .rank{background:var(--squad)}
+.squad .rclock{font-size:clamp(40px,6vw,56px)}
+#quickEnemies .enemyActions button{min-height:36px}
+#quickEnemies .enemyActions button[data-op=reset]{flex:auto}
+@media(min-width:950px){
+ #launchOnly.hasEnemy{max-width:1170px}
+ .hasEnemy #simpleGrid{grid-template-columns:minmax(0,1.55fr) minmax(355px,1fr)}
+ #quickEnemies{position:sticky;top:12px}
+}
+@media(max-width:949px){
+ #quickEnemies{grid-row:1}
+ .squad .runner{padding:8px 10px}
+ #simpleHint{margin-bottom:8px}
+ #quickTools{gap:5px}
+ #quickTools button,#quickOptions summary{padding:7px;font-size:13px}
+}
+</style></head><body>
 <header><div class="wrap row"><div class="brand"><svg class="emblem" viewBox="0 0 40 44"><path d="M3 6 20 2l17 4v16q0 11-17 20Q3 33 3 22Z" fill="#1b335c"/><path fill="currentColor" stroke="none" d="M9 12h5v4h4v-4h4v4h4v-4h5v8l-3 2v8l-6 4v-7a2 2 0 1 0-4 0v7l-6-4v-8l-3-2Z"/></svg>Rally Coordinator <span class="badge">V2</span></div>
 <div id="simpleBar"><select id="language" aria-label="Language"></select><button id="viewMode"></button></div><div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
 <main class="wrap">
@@ -266,7 +306,9 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 </section>
 <section hidden id="launchOnly">
 <div id="simpleTitleRow"><h1 id="simpleTitle"></h1><div id="simpleState"></div></div>
-<div id="simpleHint"></div><div id="runners"></div>
+<div id="simpleHint"></div>
+<div id="quickTools" hidden><button id="quickAdd"></button><button class="danger" id="quickEnemy"></button><details id="quickOptions"><summary></summary><div id="quickSetup"></div><div id="quickRoster"></div><button id="quickImport">Import from old room</button></details></div>
+<div id="quickFlash"></div><div id="simpleGrid"><div id="runners"></div><aside id="quickEnemies" hidden></aside></div>
 <div id="simpleBlock"></div><button id="simpleAction" hidden></button>
 </section>
 <section class="panel" id="lobby"><h1>Join a rally room</h1><p>Coordinate launches and track the castle in real time.</p>
@@ -669,8 +711,16 @@ function syncEnemies(t){
   const state=enemyState(p,t),eta=state.eta?'Hit in '+state.eta:state.key==='idle'?'Rally fill':'Estimated';
   const write=(el,value)=>{if(el&&el.textContent!==value)el.textContent=value};
   if($('watchEnemy')?.dataset.id===id)write($('watchEnemy'),state.stage+' '+state.caption+' · '+eta);
-  write(row.querySelector('.enemyTime'),state.caption);
-  write(row.querySelector('.enemyStatus b'),state.stage);write(row.querySelector('.enemyStatus small'),eta);
+  if(!simple)write(row.querySelector('.enemyTime'),state.caption);
+  if(!simple){write(row.querySelector('.enemyStatus b'),state.stage);write(row.querySelector('.enemyStatus small'),eta)}
+  if(simple){
+   const [fill,march,arrive]=progressWords[language];
+   const active=local||connected&&clockReady;
+   write(row.querySelector('.enemyTime'),active?state.caption:'—');
+   write(row.querySelector('.enemyStatus b'),!active?labels[17]:state.key==='idle'?labels[9]:state.key==='fill'?fill:state.key==='march'?march:arrive);
+   write(row.querySelector('.enemyStatus small'),!active?'':state.eta?'⚑ '+state.eta:state.key==='arrived'?'✓':'');
+   row.querySelector('.runTrack i').style.transform='scaleX('+(active?state.progress:0)+')';
+  }
   if(row.dataset.stage!==state.key){
    row.dataset.stage=state.key;
    for(const b of row.querySelectorAll('[data-op]'))b.hidden=b.dataset.op==='start'?state.key!=='idle':b.dataset.op==='reset'?state.key==='idle':state.key!=='fill'
@@ -793,10 +843,11 @@ function side(){
  if(can){
   if($('moreTeam'))$('moreTeam').onclick=()=>run(()=>change(d=>{let i=Object.keys(d.teams).length;if(i<4)d.teams[ids[i]]=team(i)},true));
   $('skip').onchange=e=>{const yes=e.target.checked;run(()=>change(d=>{d.settings.skipFill=yes},true))};
-  all('[data-step]').forEach(b=>b.onclick=()=>run(()=>change(d=>{const v=d.teams[b.dataset.team];v.arriveOffsetSecs=Math.min(60,Math.max(0,v.arriveOffsetSecs+Number(b.dataset.step)))},true)))
+  all('#side [data-step]').forEach(b=>b.onclick=()=>run(()=>change(d=>{const v=d.teams[b.dataset.team];v.arriveOffsetSecs=Math.min(60,Math.max(0,v.arriveOffsetSecs+Number(b.dataset.step)))},true)))
  }
 }
 function timeline(){
+ restorePanels();
  const can=coordinator&&!live;
  const pencil=can?'<svg width="12" height="12" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/></svg>':'';
  const s=seq,w=waves(s),rows=s.entries.map(e=>({e,bars:segments(s,e,!live)}));
@@ -880,11 +931,11 @@ function status(b,large=false){
 function ink(el,text,col){if(el){if(el.textContent!==text)el.textContent=text;el.style.setProperty('--sc',col)}}
 function tick(){
  if(!visible||!seq)return;
- if(!local&&!clockReady){if(simple)tickSimple(now());return}
+ if(!local&&!clockReady){if(simple){tickSimple(now());syncEnemies(now())}return}
  const t=now(),s=seq;
  if(live&&$('now'))$('now').style.left=Math.min(100,Math.max(0,(t-s.startedAt)*100/Number($('now').dataset.span)))+'%';
  if(performance.now()-lastUpdate<90&&lastUpdate)return;
- lastUpdate=performance.now();if(simple){tickSimple(t);if(live)record(s,t);return}syncEnemies(t);
+ lastUpdate=performance.now();if(simple)tickSimple(t);syncEnemies(t);
  const own=s.entries.find(e=>e.id===mine);
  if(!coordinator&&!own)ink($('mine'),room.players[mine]?'Standby':'Pick your player above',stages.wait[1]);
  if(!live){
@@ -1430,8 +1481,7 @@ function setView(on){
  $('joinQuick').textContent=labels[3];$('hostQuick').textContent=labels[4];$('tryQuick').textContent='▷ '+labels[5];
  $('quickJoin').hidden=visible;$('launchOnly').hidden=!visible;
  if(visible&&seq){
-  if(on){grounds.stop();drawSimple();tickSimple(now())}
-  else {lastUpdate=0;tick()}
+  if(on)grounds.stop();render()
  }
 }
 $('viewMode').onclick=()=>{setView(!simple);window.scrollTo(0,0)};
@@ -1460,7 +1510,86 @@ const progressWords={
  tr:['Toplanıyor','Yürüyüşte','Ulaştı'],id:['Berkumpul','Berbaris','Tiba'],vi:['Tập kết','Hành quân','Đã đến'],
  th:['รวมพล','เดินทัพ','ถึงแล้ว'],fil:['Nagtitipon','Nagmamartsa','Dumating na']
 };
+const groupText={
+ en:'Team|Enemies|Player|Settings|March|Backup',zh:'队伍|敌军|玩家|设置|行军|替补','zh-Hant':'隊伍|敵軍|玩家|設定|行軍|替補',
+ ko:'팀|적군|플레이어|설정|행군|예비',ja:'チーム|敵軍|プレイヤー|設定|行軍|控え',es:'Equipo|Enemigos|Jugador|Ajustes|Marcha|Reserva',
+ fr:'Équipe|Ennemis|Joueur|Réglages|Marche|Réserve',de:'Team|Gegner|Spieler|Einstellungen|Marsch|Ersatz',it:'Squadra|Nemici|Giocatore|Impostazioni|Marcia|Riserva',
+ pt:'Equipe|Inimigos|Jogador|Ajustes|Marcha|Reserva',ar:'فريق|الأعداء|لاعب|إعدادات|مسير|احتياط',ru:'Группа|Враги|Игрок|Настройки|Марш|Резерв',
+ tr:'Takım|Düşmanlar|Oyuncu|Ayarlar|Yürüyüş|Yedek',id:'Tim|Musuh|Pemain|Setelan|Perjalanan|Cadangan',vi:'Đội|Địch|Người chơi|Cài đặt|Hành quân|Dự bị',
+ th:'ทีม|ศัตรู|ผู้เล่น|ตั้งค่า|เดินทัพ|สำรอง',fil:'Pangkat|Kalaban|Manlalaro|Mga setting|Martsa|Reserba'
+};
+let enemiesFolded=false;
+const anchors=new Map();
+function relocate(id,target){
+ const node=$(id);if(!node)return;
+ if(!anchors.has(id)){
+  const mark=document.createComment(id);node.before(mark);anchors.set(id,mark)
+ }
+ if(target)$(target).append(node);else anchors.get(id).after(node)
+}
+function restorePanels(){
+ for(const id of anchors.keys())relocate(id,null);
+ anchors.get('enemyPanel')?.remove();anchors.delete('enemyPanel')
+}
+function simpleGroups(){
+ const [teamName,foes,player,settings,march,backup]=groupText[language].split('|');
+ const target=$('runners');target.replaceChildren();
+ const groups=[...new Set(runners.map(o=>o.e.team))];
+ const pinned=runners.find(o=>o.selected)?.e.team;
+ groups.sort((a,b)=>Number(b===pinned)-Number(a===pinned)||a.localeCompare(b));
+ for(const team of groups){
+  const members=runners.filter(o=>o.e.team===team).sort((a,b)=>Number(b.selected)-Number(a.selected));
+  const section=document.createElement('section');section.className='squad';section.dataset.squad=team;
+  section.style.setProperty('--squad',color(team));
+  section.innerHTML='<div class="squadTitle"><b>'+teamName+' '+esc(team)+'</b><span>⚑ '+rel(seq,lands(seq,members[0].e))+'</span></div>';
+  section.querySelector('span').dataset.arrival=lands(seq,members[0].e);
+  for(const o of members)section.append(o.row);
+  target.append(section)
+ }
+ $('quickTools').hidden=!coordinator;
+ $('quickAdd').hidden=live;$('quickAdd').textContent='+ '+player;$('quickAdd').onclick=()=>edit();
+ $('quickEnemy').textContent=language==='en'?'+ Enemy':'+ '+foes;$('quickEnemy').onclick=()=>enemyForm();
+ $('quickOptions').hidden=!coordinator;
+ if(live)$('quickOptions').open=false;
+ $('quickOptions').firstElementChild.textContent=settings;
+ $('quickRoster').replaceChildren();
+ for(const p of roster){
+  const b=document.createElement('button');b.style.borderLeft='5px solid '+color(p.team);
+  b.textContent=p.team+' · '+p.name+' · '+(p.role==='backup'?backup:timeLabel(p))+(live?'  ⓘ':'  ✎');
+  b.onclick=()=>live?details(p):edit(p.id);$('quickRoster').append(b)
+ }
+ $('quickImport').hidden=!$('import');$('quickImport').onclick=()=>$('import')?.click();
+ if(enemies().length>Number($('quickEnemies').dataset.count||0))enemiesFolded=false;
+ $('quickEnemies').dataset.count=enemies().length;
+ $('quickEnemies').hidden=!enemies().length;
+ $('launchOnly').classList.toggle('hasEnemy',!!enemies().length);
+ relocate('side','quickSetup');$('side').hidden=false;relocate('flash','quickFlash');relocate('enemyPanel','quickEnemies');
+ const panel=$('enemyPanel');
+ if(enemies().length){
+  panel.querySelector('h3').textContent='⚔ '+foes+' · '+enemies().length;
+  const fold=document.createElement('button');fold.className='mini';
+  const foldState=()=>{
+   panel.classList.toggle('folded',enemiesFolded);
+   fold.setAttribute('aria-expanded',String(!enemiesFolded));
+   fold.setAttribute('aria-label',foes);
+   fold.textContent=enemiesFolded?'＋':'−'
+  };
+  panel.querySelector('.row small').replaceWith(fold);
+  fold.onclick=()=>{enemiesFolded=!enemiesFolded;foldState()};foldState();
+  for(const row of panel.querySelectorAll('.enemyRow')){
+   const p=room.enemies[row.dataset.enemy];
+   row.querySelector('.enemyName small').textContent=march+' '+timeLabel(p);
+   row.querySelector('.enemyInfo').insertAdjacentHTML('afterend','<div class="runTrack"><i></i></div>');
+   if(coordinator){
+    row.querySelector('[data-op=start]').textContent='▶ 5:00';
+    row.querySelector('[data-op=reset]').textContent='↻ '+labels[12]
+   }
+  }
+ }
+}
+
 function drawSimple(){
+ if(!simple)return;
  const entries=seq.entries.filter(e=>!e.defender).sort((a,b)=>a.launchAt-b.launchAt);
  runners=entries.map((e,i)=>{
   const row=document.createElement('button'),selected=e.id===mine;
@@ -1469,7 +1598,7 @@ function drawSimple(){
   row.onclick=()=>{chooseMe(selected?'':e.id);window.scrollTo(0,0)};
   return {e,row,clock:row.querySelector('.rclock'),selected,track:row.lastElementChild,status:row.querySelector('.runStatus')}
  });
- $('runners').replaceChildren(...[...runners].sort((a,b)=>Number(b.selected)-Number(a.selected)).map(o=>o.row));
+ simpleGroups();
  $('simpleTitle').textContent=labels[1];
  $('simpleHint').textContent=!runners.length?labels[18]:runners.some(o=>o.selected)?'★ '+room.players[mine].name:'☆ '+labels[8];
  const blocked=problems(room,seq).blocking;
@@ -1488,6 +1617,11 @@ function launchTone(){
 }
 function tickSimple(t){
  const synced=local||connected&&clockReady;
+ if(live)for(const el of all('.squadTitle [data-arrival]')){
+  const gap=Number(el.dataset.arrival)-t;
+  const caption=!synced?'—':gap>0?'⚑ '+formatMs(gap):'⚑ ✓';
+  if(el.textContent!==caption)el.textContent=caption
+ }
  let done=live;
  for(const {e,row,clock,selected,track,status} of runners){
   const left=e.launchAt-(live?t:seq.startedAt);
