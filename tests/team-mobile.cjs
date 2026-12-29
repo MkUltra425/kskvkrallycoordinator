@@ -9,9 +9,12 @@ try{
  const click=s=>p.locator(s).first().click();
  await click('#tryQuick');await click('#quickOptions summary');await click('#moreTeam');
  await click('#quickAdd');await p.fill('#pname','Test C');await p.fill('#march','0:38');await p.selectOption('#pteam','C');await click('#save');
+ const sizes=()=>p.locator('.runner').evaluateAll(rows=>rows.map(row=>[row.offsetWidth,row.offsetHeight,row.querySelector('.rclock').getBoundingClientRect().right]));
+ const base=await sizes();
+ assert.equal(await p.locator('.adjustTeam').count(),0);
  await click('#simpleAction');
  const advance=async n=>{await p.evaluate(n=>window.timer+=n,n);await p.waitForTimeout(300)};
- await advance(40000);
+ for(const ms of [7000,3000,1000,29000]){await advance(ms);assert.deepEqual(await sizes(),base)}
  for(const width of [320,390,480,768,1440]){
   await p.setViewportSize({width,height:844});
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&Array.from(document.querySelectorAll('#runners .personalAdjust')).every(bar=>{
@@ -21,13 +24,13 @@ try{
  }
  await p.setViewportSize({width:390,height:844});
  await p.screenshot({path:'shots/compact-phone.png',fullPage:true});
- const c='#runners [data-adjust=C]';
- await click(c+' [data-seconds="1"]');
+ const c='#runners [data-squad=C] .personalAdjust';
+ await click(c+' [data-nudge="1"]');
  assert.equal(await p.innerText('[data-squad=C] .rclock'),'4:55');
  assert.equal(await p.innerText('[data-squad=B] .rclock'),'4:40');
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await advance(292000);await click(c+' [data-seconds="-10"]');
- await p.waitForSelector(c,{state:'hidden'});
+ await advance(292000);await click(c+' [data-nudge="-10"]');
+ await p.waitForSelector(c,{state:'hidden'});assert.deepEqual(await sizes(),base);
  assert.equal(await p.innerText('[data-squad=C] .rclock'),'0:38');
  await click('#simpleAction');await click('#simpleAction');await advance(40000);
  assert.equal(await p.innerText('[data-squad=C] .rclock'),'4:54');

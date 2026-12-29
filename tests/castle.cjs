@@ -96,8 +96,9 @@ await click(c,'#viewMode');await click(c,'button[data-tab="timeline"]');await cl
 await click(c,'#quickAdd');await c.waitForSelector('#rankList:enabled');assert.deepEqual(requests,['1884']);
 await c.fill('#rankKing','1934');await c.waitForSelector('#rankList:enabled');assert.equal(requests.at(-1),'1934');await c.keyboard.press('Escape');
 await click(c,'#quickOptions summary');await c.waitForSelector('#moreTeam');
-await click(c,'#side [data-step="1"]');await tick(0);assert.equal(data.teams.B.arriveOffsetSecs,6);
-await click(c,'#side [data-step="-1"]');await tick(0);await click(c,'#quickOptions summary');
+async function offset(n){const f=c.locator('#side .offsetSeconds').first();await f.fill(String(n));await f.press('Enter')}
+await offset(6);await tick(0);assert.equal(data.teams.B.arriveOffsetSecs,6);
+await offset(5);await tick(0);await click(c,'#quickOptions summary');
 await click(c,'#quickEnemy');await c.waitForSelector('#rankList:enabled');assert.equal(await c.inputValue('#rankKing'),'1920');await c.selectOption('#rankList','222');await c.waitForSelector('#ksphoto img');assert.equal(await c.inputValue('#ename'),'Red Keep');await c.fill('#emarch','0:36');await click(c,'#estart');await click(c,'#esave');await tick(0);
 await l.waitForSelector('.enemyName img');assert(!JSON.stringify(data).includes(fakeKey));assert.equal(await l.innerText('#quickEnemies .enemyTime'),'5:00');
 assert.equal(await l.locator('.enemyActions').count(),0);
@@ -121,8 +122,6 @@ for(const p of [l,c])assert.equal(await p.innerText('.runner[data-state=now] .rn
 assert.equal(await l.innerText('.runner[data-state=done] .rname'),'John');
 await l.screenshot({path:'shots/countdown-phone.png',fullPage:true});
 await tick(22000);assert.equal(await c.locator('[data-step=fill]').count(),4);
-const adjust=(team,n,view='#runners')=>click(c,view+' [data-adjust="'+team+'"] [data-seconds="'+n+'"]');
-assert.equal(await l.locator('.adjustTeam').count(),0);
 const mkId=Object.keys(data.players).find(k=>data.players[k].name==='MkUltra');
 const nudge=(n,view='#runners')=>click(c,view+' [data-leader="'+mkId+'"] [data-nudge="'+n+'"]');
 assert.equal(await l.locator('.personalAdjust').count(),0);
@@ -132,18 +131,11 @@ assert.deepEqual(await l.locator('[data-arrival]').allTextContents(),['⚑ 5:26 
 assert.equal(await l.innerText('.enemyTime'),'4:28');
 await c.screenshot({path:'shots/player-timing.png',fullPage:true});
 await nudge(-10);await nudge(1);
-await adjust('A',10);await tick(22000);
-assert.deepEqual(await l.locator('[data-arrival]').allTextContents(),['⚑ 5:36','⚑ 5:31']);
-assert.deepEqual(await c.locator('.rclock').allTextContents(),['4:58','5:03','5:06','4:58']);
-assert.equal(await l.innerText('.enemyTime'),'4:28');
-await adjust('B',-1);await tick(22000);
-assert.deepEqual(await l.locator('[data-arrival]').allTextContents(),['⚑ 5:36','⚑ 5:30']);
-await c.screenshot({path:'shots/team-timing.png',fullPage:true});
 await click(c,'#viewMode');await click(c,'button[data-tab="timeline"]');
 await nudge(1,'#timeline');await tick(22000);
-assert.equal(await l.innerText('.runner:first-of-type .rclock'),'5:04');
+assert.equal(await l.innerText('.runner:first-of-type .rclock'),'4:54');
 await nudge(-1,'#timeline');
-await adjust('A',-10,'#timeline');await adjust('B',1,'#timeline');await tick(22000);
+await tick(22000);await tick(22000);
 await click(c,'#viewMode');
 assert.deepEqual(await l.locator('[data-arrival]').allTextContents(),['⚑ 5:26','⚑ 5:31']);
 await tick(165000);
@@ -151,7 +143,7 @@ assert.equal(await l.locator('.runTrack').first().getAttribute('aria-valuenow'),
 assert.equal(await l.innerText('.runStatus'),'集结中');
 await tick(317000);
 assert.equal(await c.isVisible('#runners [data-adjust="A"]'),false);
-assert.equal(await c.isVisible('#runners [data-adjust="B"]'),true);assert.equal(await l.innerText('.enemyTime'),'0:09');
+assert.equal(await c.locator("[data-adjust]").count(),0);assert.equal(await l.innerText('.enemyTime'),'0:09');
 assert.deepEqual(await c.locator('.rclock').allTextContents(),['0:31','0:31','0:01','0:03']);
 assert.equal(await c.locator('[data-step=march]').count(),2);
 await c.screenshot({path:'shots/progress.png',fullPage:true});
@@ -293,7 +285,7 @@ for(const [,,,tile] of lineup){
  await click(c,'[data-tile="'+tile+'"]');await click(c,'#remove');await click(c,'#remove');
  await c.locator('#modal').waitFor({state:'hidden'})
 }
-for(let i=6;i<=12;i++){await click(c,'[aria-label="Increase B"]');await l.waitForFunction(n=>room.teams.B.arriveOffsetSecs===n,i)}
+for(let i=6;i<=12;i++){await offset(i);await l.waitForFunction(n=>room.teams.B.arriveOffsetSecs===n,i)}
 console.log('Default roster and four launch countdowns passed');
 async function add(name,t,team,tile){
  await click(c,tile?'[data-tile="'+tile+'"]':'#add');await c.fill('#pname',name);await c.fill('#march',t);await c.selectOption('#pteam',team);await click(c,'#save');await c.locator('#modal').waitFor({state:'hidden'})
@@ -352,8 +344,8 @@ async function screens(mode){
  await c.evaluate(()=>window.scrollTo(0,0));await c.waitForTimeout(80);
  await size(c,1440);await click(c,'button[data-tab="castle"]')
 }
-await click(c,'[aria-label="Increase B"]');await l.waitForFunction(()=>room.teams.B.arriveOffsetSecs===13);
-await click(c,'[aria-label="Decrease B"]');await l.waitForFunction(()=>room.teams.B.arriveOffsetSecs===12);
+await offset(13);await l.waitForFunction(()=>room.teams.B.arriveOffsetSecs===13);
+await offset(12);await l.waitForFunction(()=>room.teams.B.arriveOffsetSecs===12);
 await screens('planning');
 await click(c,'#go');await tick(40000);assert(await l.locator('#mine').innerText().then(x=>x.includes('RALLYING')));
 await screens('live');await click(c,'#abort');await click(c,'#skip');await tick(50000);await click(c,'#go');
