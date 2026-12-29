@@ -22,6 +22,18 @@ try{
  assert.equal(await p.innerText('[data-squad=C] .rclock'),'0:38');
  await click('#simpleAction');await click('#simpleAction');await advance(40000);
  assert.equal(await p.innerText('[data-squad=C] .rclock'),'4:54');
+ const nudge=(team,n)=>click('[data-squad="'+team+'"] [data-nudge="'+n+'"]');
+ await nudge('C',10);await nudge('B',-1);
+ assert.equal(await p.innerText('[data-squad=C] .rclock'),'5:04');
+ assert.equal(await p.innerText('[data-squad=B] .rclock'),'4:39');
+ await advance(277000);
+ await nudge('B',-10);
+ assert.equal(await p.innerText('[data-squad=B] .rclock'),'0:33');
+ assert.equal(await p.locator('[data-squad=B] .personalAdjust').isVisible(),false);
+ assert.equal(await p.locator('[data-squad=A] .personalAdjust:visible').count(),1);
+ await nudge('C',1);
+ assert.equal(await p.innerText('[data-squad=C] .rclock'),'0:28');
+ assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  console.log('C mobile correction, first march clamp, isolation and new sequence passed')
 }finally{await browser.close()}
 })()

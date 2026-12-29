@@ -296,7 +296,14 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 .summary .adjustTeam{margin-top:8px;gap:3px}
 .summary .adjustTeam button{font-size:12px}
 @media(max-width:560px){#session[data-tab=castle] .strip{grid-template-columns:1fr}}
-.rankHeader{display:flex;align-items:center;justify-content:space-between;gap:4px;color:#b4d3ff;font-size:15px}.rankFields{display:grid;grid-template-columns:83px minmax(0,1fr);gap:9px;margin-top:7px}.rankFields>*{min-width:0}.rankFields select{width:100%;text-overflow:ellipsis}.rankHeader button{font-size:13px;padding:5px 8px;min-height:32px}#rankInfo{display:block;margin:6px 0 10px;padding-bottom:8px;border-bottom:1px solid #354664}</style></head><body>
+.rankHeader{display:flex;align-items:center;justify-content:space-between;gap:4px;color:#b4d3ff;font-size:15px}.rankFields{display:grid;grid-template-columns:83px minmax(0,1fr);gap:9px;margin-top:7px}.rankFields>*{min-width:0}.rankFields select{width:100%;text-overflow:ellipsis}.rankHeader button{font-size:13px;padding:5px 8px;min-height:32px}#rankInfo{display:block;margin:6px 0 10px;padding-bottom:8px;border-bottom:1px solid #354664}.personalAdjust{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,minmax(44px,65px));align-items:center;gap:5px;padding:0 6px 6px 12px;color:#c4d5ee;font-size:13px}
+.personalAdjust span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:650}
+.personalAdjust button{min-height:35px;font-size:14px;padding:4px 0;border-radius:8px;background:#1b293e;border:1px solid #364966}
+.personalAdjust button:hover{background:#344a68}.personalAdjust button:active{background:#476992}
+.glabel .personalAdjust{grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr));padding:0;gap:3px}
+.glabel .personalAdjust span{display:none}.glabel .personalAdjust button{font-size:12px}
+@media(max-width:480px){.squad .personalAdjust{grid-template-columns:minmax(0,1fr) repeat(4,46px);padding-left:4px;gap:4px}.squadTitle span{font-size:13px}}
+</style></head><body>
 <header><div class="wrap row"><div class="brand"><svg class="emblem" viewBox="0 0 40 44"><path d="M3 6 20 2l17 4v16q0 11-17 20Q3 33 3 22Z" fill="#1b335c"/><path fill="currentColor" stroke="none" d="M9 12h5v4h4v-4h4v4h4v-4h5v8l-3 2v8l-6 4v-7a2 2 0 1 0-4 0v7l-6-4v-8l-3-2Z"/></svg>Rally Coordinator <span class="badge">V2</span></div>
 <div id="simpleBar"><select id="language" aria-label="Language"></select><button id="viewMode"></button></div><div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
 <main class="wrap">
@@ -445,13 +452,13 @@ function schedule(data,start=0,counter=false){
  return {startedAt:start,baseLaunchAt,fill,entries,isCounter:counter,events:{},key:uid()}
 }
 // Corrections belong to one active wave. Launch times and march durations stay fixed.
-const rallyMs=(s,e)=>s.fill+(s.teamDelta?.[e.team]||0);
+const rallyMs=(s,e)=>s.fill+(s.teamDelta?.[e.team]||0)+(s.playerDelta?.[e.id]||0);
 const lands=(s,e)=>e.launchAt+rallyMs(s,e)+e.marchMs;
 function correctionWindow(s,team){
  const entries=s.entries.filter(e=>!e.defender&&e.team===team);
  if(!s.fill||!entries.length)return null;
  const start=Math.min(...entries.map(e=>e.launchAt));
- return {start,end:start+rallyMs(s,entries[0])}
+ return {start,end:Math.min(...entries.map(e=>e.launchAt+rallyMs(s,e)))}
 }
 function correctTeam(team,seconds){
  if(!coordinator||!live||![-10,-1,1,10].includes(seconds))return;
@@ -473,8 +480,35 @@ function adjustButtons(team){
  [-10,-1,1,10].map(n=>'<button type="button" data-seconds="'+n+'" aria-label="Team '+esc(team)+' '+(n>0?'+':'')+n+'s">'+(n<0?'−':'+')+Math.abs(n)+'s</button>').join('')+
  (delta?'<small>Δ '+(delta>0?'+':'')+Number(delta.toFixed(2))+'s</small>':'')+'</div>'
 }
+function playerButtons(e){
+ if(!coordinator||!live||!seq.fill||e.defender)return '';
+ const name=esc(room.players[e.id].name),delta=(seq.playerDelta?.[e.id]||0)/1000;
+ return '<div hidden class="personalAdjust" data-leader="'+esc(e.id)+'"><span>'+name+(delta?' '+(delta>0?'+':'')+Number(delta.toFixed(2))+'s':'')+'</span>'+
+ [-10,-1,1,10].map(n=>'<button type="button" data-nudge="'+n+'" aria-label="'+name+' '+(n>0?'+':'')+n+'s">'+(n<0?'−':'+')+Math.abs(n)+'s</button>').join('')+'</div>'
+}
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest('.personalAdjust button');
+ if(!b||!coordinator||!live)return;
+ const id=b.parentElement.dataset.leader,n=Number(b.dataset.nudge),key=seq.key;
+ if(![-10,-1,1,10].includes(n))return;
+ run(()=>change(d=>{
+  const s=d.sequence,t=now();
+  if(!local&&!clockReady)throw Error('Waiting for clock sync.');
+  if(!s||s.key!==key||s.abortAt)throw Error('The rally has changed.');
+  const e=s.entries.find(v=>v.id===id&&!v.defender);
+  if(!e||!s.fill||t<e.launchAt||t>=e.launchAt+rallyMs(s,e))throw Error('Adjust while this player is rallying.');
+  const remaining=e.launchAt+rallyMs(s,e)-t;
+  s.playerDelta??={};
+  s.playerDelta[id]=(s.playerDelta[id]||0)+Math.max(-remaining,n*1000)
+ }))
+});
+
 function syncAdjustments(t){
  if(!coordinator||!live)return;
+ for(const bar of all('.personalAdjust')){
+  const e=seq.entries.find(v=>v.id===bar.dataset.leader&&!v.defender);
+  bar.hidden=!e||t<e.launchAt||t>=e.launchAt+rallyMs(seq,e)||!(local||connected&&clockReady)
+ }
  for(const bar of all('.adjustTeam')){
   const window=correctionWindow(seq,bar.dataset.adjust);
   bar.hidden=!window||t<window.start||t>=window.end||!(local||connected&&clockReady)
@@ -485,7 +519,10 @@ document.addEventListener('click',ev=>{
  if(button)correctTeam(button.parentElement.dataset.adjust,Number(button.dataset.seconds))
 });
 
-const waves=s=>[...new Set(s.entries.filter(e=>!e.defender).map(e=>e.team))].map(t=>({team:t,at:lands(s,s.entries.find(e=>e.team===t)),rows:s.entries.filter(e=>e.team===t)})).sort((a,b)=>a.at-b.at||a.team.localeCompare(b.team));
+const waves=s=>[...new Set(s.entries.filter(e=>!e.defender).map(e=>e.team))].map(team=>{
+ const rows=s.entries.filter(e=>!e.defender&&e.team===team),hits=rows.map(e=>lands(s,e));
+ return {team,rows,at:Math.min(...hits),last:Math.max(...hits)}
+}).sort((a,b)=>a.at-b.at||a.team.localeCompare(b.team));
 function problems(data,s){
  const w=waves(s),warnings=[],blocking=[];
  if(!w.some(x=>x.team==='A'))blocking.push('Team A needs a timed leader.');
@@ -512,7 +549,7 @@ function segments(s,e,planning=false){
  add('pre',s.startedAt,s.baseLaunchAt);add('wait',s.baseLaunchAt,e.launchAt);
  add('fill',e.launchAt,e.launchAt+rallyMs(s,e));add('march',e.launchAt+rallyMs(s,e),hit);
  let leave=hit;
- if(e.team!=='A'||event?.clearedAt!=null||planning&&(next!=null||s.isCounter))leave=next??Infinity;
+ if(e.team!=='A'||event?.clearedAt!=null||planning&&(next!=null||s.isCounter))leave=next==null?Infinity:Math.max(hit,next);
  add('hold',hit,leave);add('back',leave,leave+e.marchMs);
  return a
 }
@@ -523,7 +560,7 @@ function current(s,e,t){
 }
 const showTime=v=>Number.isFinite(v)?formatMs(v):'∞';
 const rel=(s,t)=>Number.isFinite(t)?'T+'+formatMs(t-s.startedAt):'Open';
-const eventCode=s=>JSON.stringify([s?.key,s?.teamDelta,s?.abortAt,s?.handoffAt,Object.entries(s?.events||{}).filter(([,v])=>v.clearedAt).map(([k])=>k)]);
+const eventCode=s=>JSON.stringify([s?.key,s?.teamDelta,s?.playerDelta,s?.abortAt,s?.handoffAt,Object.entries(s?.events||{}).filter(([,v])=>v.clearedAt).map(([k])=>k)]);
 function receive(data){
  room=norm(data);$('members').textContent=local?'Local demo':Object.keys(room.members||{}).length+' online';
  const key=JSON.stringify([room.players,room.teams,room.settings,room.markers,enemies().map(p=>[p.id,p.name,p.tile,p.marchMs,p.avatar||'',p.kingshotId||'']),eventCode(room.sequence)]);
@@ -1037,7 +1074,7 @@ function timeline(){
  const span=end-s.startedAt,pc=n=>(n-s.startedAt)*100/span;
  const summary=w.map((g,i)=>{
   const teamRows=g.rows.filter(e=>!e.defender);if(!teamRows.length)return '';
-  return '<div class="summary" style="--team:'+color(g.team)+'"><div class="row"><b>Team '+g.team+'</b> <strong>Hit '+rel(s,g.at)+'</strong></div><div class="sub">Launch '+rel(s,teamRows[0].launchAt)+' – '+rel(s,teamRows.at(-1).launchAt)+'</div><div class="sub">Hold · '+(w[i+1]?formatMs(w[i+1].at-g.at):g.team==='A'?'On success':'Until relief')+'</div>'+adjustButtons(g.team)+'</div>'
+  return '<div class="summary" style="--team:'+color(g.team)+'"><div class="row"><b>Team '+g.team+'</b> <strong>Hit '+rel(s,g.at)+(g.last>g.at?' – '+rel(s,g.last):'')+'</strong></div><div class="sub">Launch '+rel(s,teamRows[0].launchAt)+' – '+rel(s,teamRows.at(-1).launchAt)+'</div><div class="sub">Hold · '+(w[i+1]?formatMs(w[i+1].at-g.at):g.team==='A'?'On success':'Until relief')+'</div>'+adjustButtons(g.team)+'</div>'
  }).join('');
  const seg=b=>{
   const open=!Number.isFinite(b.r),right=open?end:b.r,width=Math.max(0,(right-b.l)*100/span);
@@ -1055,7 +1092,7 @@ function timeline(){
    chart+='<div class="gline"><div class="glabel" title="'+name+' · '+planned+'"><div class="gtime'+(initial.length>4?' long':'')+'" id="timer-'+e.id+'" role="timer" aria-label="'+name+'">'+initial+'</div>'+
     '<button class="gname person" data-id="'+esc(e.id)+'" aria-label="'+(can?'Edit ':'View ')+name+'"><span class="whoRow">'+portrait(room.players[e.id])+'<b class="clip">'+name+'</b>'+pencil+'</span>'+
     '<small class="location '+(player.tile?'':'warn')+'">'+timeLabel(player)+' · '+loc+'</small>'+
-    '<small class="stage" id="g-'+e.id+'" style="--sc:#bed1ea">'+(live?'':'After GO')+'</small></button></div><div class="track">'+bars.map(seg).join('')+'</div></div>'
+    '<small class="stage" id="g-'+e.id+'" style="--sc:#bed1ea">'+(live?'':'After GO')+'</small></button>'+playerButtons(e)+'</div><div class="track">'+bars.map(seg).join('')+'</div></div>'
   }
  }
  const extra=roster.filter(p=>!s.entries.some(e=>e.id===p.id));
@@ -1725,8 +1762,13 @@ function simpleGroups(){
   section.style.setProperty('--squad',color(team));
   section.innerHTML='<div class="squadTitle"><b>'+teamName+' '+esc(team)+'</b><span>⚑ '+rel(seq,lands(seq,members[0].e))+'</span></div>';
   section.insertAdjacentHTML('beforeend',adjustButtons(team));
-  section.querySelector('span').dataset.arrival=lands(seq,members[0].e);
-  for(const o of members)section.append(o.row);
+  const hits=members.map(o=>lands(seq,o.e)),title=section.querySelector('span');
+  title.dataset.arrival=Math.min(...hits);title.dataset.latest=Math.max(...hits);
+  for(const o of members){
+   o.split=title.dataset.arrival!==title.dataset.latest;
+   section.append(o.row);
+   section.insertAdjacentHTML('beforeend',playerButtons(o.e))
+  }
   target.append(section)
  }
  $('quickTools').hidden=!coordinator;
@@ -1800,12 +1842,12 @@ function launchTone(){
 function tickSimple(t){
  const synced=local||connected&&clockReady;
  if(live)for(const el of all('.squadTitle [data-arrival]')){
-  const gap=Number(el.dataset.arrival)-t;
-  const caption=!synced?'—':gap>0?'⚑ '+formatMs(gap):'⚑ ✓';
+  const gap=Number(el.dataset.arrival)-t,last=Number(el.dataset.latest)-t;
+  const caption=!synced?'—':last<=0?'⚑ ✓':'⚑ '+(gap<=0?'✓':formatMs(gap))+(last>gap?' – '+formatMs(last):'');
   if(el.textContent!==caption)el.textContent=caption
  }
  let done=live;
- for(const {e,row,clock,selected,track,status} of runners){
+ for(const {e,row,clock,selected,track,status,split} of runners){
   const left=e.launchAt-(live?t:seq.startedAt);
   const phase=!synced?'offline':!live?'ready':left>3000?'wait':left>0?'warn':left>-1000?'now':'done';
   const depart=e.launchAt+rallyMs(seq,e),hit=lands(seq,e);
@@ -1826,6 +1868,10 @@ function tickSimple(t){
   const value=phase==='offline'?'—':step==='arrived'?'✓':phase==='now'?'▶ GO!':formatMs(remaining);
   if(step!=='arrived')done=false;
   if(clock.textContent!==value){clock.textContent=value;clock.classList.toggle('long',value.length>5)}
+  if(split&&phase==='done'&&hit>t){
+   const label=caption+' · ⚑ '+formatMs(hit-t);
+   if(status.textContent!==label)status.textContent=label
+  }
   if(row.dataset.state!==phase)row.dataset.state=phase;
   if(!selected||!live||!synced)continue;
   const key=seq.key+e.id;
