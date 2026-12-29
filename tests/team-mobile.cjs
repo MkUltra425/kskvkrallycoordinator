@@ -12,6 +12,15 @@ try{
  await click('#simpleAction');
  const advance=async n=>{await p.evaluate(n=>window.timer+=n,n);await p.waitForTimeout(300)};
  await advance(40000);
+ for(const width of [320,390,480,768,1440]){
+  await p.setViewportSize({width,height:844});
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&Array.from(document.querySelectorAll('#runners .personalAdjust')).every(bar=>{
+   const a=bar.getBoundingClientRect(),b=bar.nextElementSibling.getBoundingClientRect();
+   return a.right<=b.left&&a.top<b.bottom&&b.top<a.bottom
+  })));
+ }
+ await p.setViewportSize({width:390,height:844});
+ await p.screenshot({path:'shots/compact-phone.png',fullPage:true});
  const c='#runners [data-adjust=C]';
  await click(c+' [data-seconds="1"]');
  assert.equal(await p.innerText('[data-squad=C] .rclock'),'4:55');
@@ -23,7 +32,7 @@ try{
  await click('#simpleAction');await click('#simpleAction');await advance(40000);
  assert.equal(await p.innerText('[data-squad=C] .rclock'),'4:54');
  const nudge=(team,n)=>click('[data-squad="'+team+'"] [data-nudge="'+n+'"]');
- await nudge('C',10);await nudge('B',-1);
+ await nudge('C',10);assert.equal(await p.locator('.runner[aria-pressed=true]').count(),0);await nudge('B',-1);
  assert.equal(await p.innerText('[data-squad=C] .rclock'),'5:04');
  assert.equal(await p.innerText('[data-squad=B] .rclock'),'4:39');
  await advance(277000);
