@@ -57,7 +57,24 @@ const click=(p,s)=>p.locator(s).first().click();
 async function join(p,name,role){
  await p.fill('#name',name);await p.selectOption('#role',role);await click(p,'#enter');await p.waitForSelector('#field')
 }
-await join(l,'Raven','viewer');await join(c,'MkULTRA','coordinator');
+await l.selectOption('#language','zh');
+await click(l,'#joinQuick');await l.waitForSelector('.runner');
+await click(c,'#hostQuick');await c.waitForSelector('.runner');
+assert.equal(await l.locator('#simpleAction').isVisible(),false);
+assert.equal(await l.innerText('#simpleTitle'),'集结倒计时');
+await click(l,'.runner:has-text("MkUltra")'); assert.equal(await l.innerText('.runner:first-child .rname'),'MkUltra');
+await click(c,'#simpleAction');await tick(0);
+assert.deepEqual(await c.locator('.rclock').allTextContents(),['0:10','0:15','0:18','0:20']);
+await tick(10000);await c.screenshot({path:'shots/countdown.png',fullPage:true});
+await tick(12000);assert.equal(await l.locator('.runner').first().getAttribute('data-state'),'warn');assert(await l.evaluate(()=>window.buzz));
+await tick(15000);
+for(const p of [l,c])assert.equal(await p.innerText('.runner[data-state=now] .rname'),'MkUltra');
+assert.equal(await l.innerText('.runner[data-state=done] .rname'),'John');
+await l.screenshot({path:'shots/countdown-phone.png',fullPage:true});
+await tick(22000);assert.deepEqual(await l.locator('.rclock').allTextContents(),Array(4).fill('✓'));
+await click(c,'#simpleAction');await tick(0);
+await click(c,'#viewMode');await click(l,'#viewMode');await c.waitForSelector('#field');
+await l.evaluate(()=>window.buzz=false);
 const lineup=[['John',38,'A','8,3'],['MkUltra',33,'A','7,3'],['Brian',30,'A','6,3'],['TheKing',33,'B','10,6']];
 assert.equal(data.teams.B.arriveOffsetSecs,5);
 assert.equal(Object.keys(data.players).length,4);
@@ -270,7 +287,7 @@ await click(c,'#clear');await click(c,'#clearYes');await l.waitForSelector('.tak
 const demo=await browser.newPage({viewport:{width:390,height:844}});
 demo.on('pageerror',err=>errors.push(err));
 await demo.goto(require('url').pathToFileURL(require('path').resolve('v2/index.html')).href);
-await click(demo,'#practice');await click(demo,'#go');await demo.waitForSelector('#abort');
+await click(demo,'#viewMode');await click(demo,'#practice');await click(demo,'#go');await demo.waitForSelector('#abort');
 const oldPage=await browser.newPage();
 oldPage.on('pageerror',err=>errors.push(err));
 await oldPage.route('**/*',r=>{

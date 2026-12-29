@@ -194,10 +194,69 @@ dialog .row label{flex:1}.err{color:#ff9898}#flash{position:sticky;top:6px;z-ind
  .enemyInfo{gap:5px}.enemyName small{white-space:normal;font-size:11px}
  #timeline .rosterActions{width:100%}#timeline .rosterActions button{flex:1}
 }
-</style></head><body>
+#simpleBar{display:flex;align-items:center;gap:8px}
+#language{font-size:14px;width:auto;max-width:130px;padding:7px;background:#171f2b}
+#viewMode{font-size:13px;min-height:35px;padding:6px 10px}
+body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #quickJoin,.simple #lobby,.simple #session{display:none!important}
+.simple header .wrap{max-width:780px}
+.simple .brand .badge,.simple #members{display:none}
+.simple #roomTools{width:100%;border-top:1px solid var(--border);padding-top:10px;gap:10px}
+.simple #code{margin-right:auto;overflow:hidden;text-overflow:ellipsis}
+.simple #roomTools button{min-height:32px;font-size:13px;padding:6px 12px}
+#quickJoin{max-width:410px;margin:8vh auto;padding:24px;text-align:center}
+#quickJoin h1{font-size:26px;margin:0}
+#quickJoin input{font-size:22px;letter-spacing:.08em;text-align:center;text-transform:uppercase;margin:18px 0 12px;font-weight:700}
+#quickJoin button{font-size:16px;min-height:48px;width:100%;margin:4px 0;white-space:normal}
+#quickJoin #tryQuick{background:none;border:0;color:#a7c7ff}
+#launchOnly{max-width:780px;margin:24px auto 48px}
+#simpleTitle{font-weight:750;font-size:clamp(21px,4vw,29px);letter-spacing:-.03em}
+#simpleState{font-size:13px;font-weight:650;color:#b0c4df;text-align:right}
+#simpleTitleRow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#simpleHint{font-size:14px;color:#b4c4d9;margin:3px 0 18px}
+#runners{display:grid;gap:10px}
+.runner{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:14px;text-align:left;align-items:center;position:relative;isolation:isolate;overflow:hidden;background:#151f30;border:1px solid #2a3b52;border-radius:16px;min-height:104px;padding:14px 22px;width:100%}
+.runner .rank{border-radius:50%;height:29px;width:29px;display:grid;place-items:center;border:1px solid #495b74;color:#bbcee7;font-size:14px}
+.runner .rname{min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:clamp(19px,3vw,28px);font-weight:700;line-height:1.15}
+.runner .rclock{font-size:clamp(44px,8vw,68px);font-weight:800;line-height:1;letter-spacing:-.05em;font-variant-numeric:tabular-nums;color:#f5f9ff}
+.runner .rclock.long{font-size:clamp(26px,6vw,44px)}
+.runner[aria-pressed=true]{border:2px solid #78acff;background:#192f51}
+.runner[aria-pressed=true] .rank{background:#8ac0ff;color:#101a2a;border:none;font-size:19px}
+.runner[data-state=ready] .rclock{color:#adbfda}
+.runner[data-state=warn]{background:#ffce62;border-color:#ffeab7}
+.runner[data-state=now]{background:#4af0a0;border-color:#b8ffda;box-shadow:0 0 24px #30f69c26}
+.runner:is([data-state=warn],[data-state=now]) :is(.rank,.rclock,.rname){color:#0c1b20;border-color:#17251988}
+.runner[data-state=done]{background:#121924;border-color:#273143}
+.runner[data-state=done] :is(.rname,.rclock){color:#8999af}
+.runner[data-state=done] .rclock{font-size:34px}
+#simpleAction{width:100%;margin-top:18px;font-size:20px;min-height:56px;border-radius:13px;white-space:normal}
+#simpleAction.primary{background:#4278ed}
+#simpleAction.danger{font-size:16px;min-height:44px}
+#simpleBlock{color:#ffcf7e;margin-top:10px}
+@media(max-width:620px){
+ .simple .brand{font-size:14px;gap:5px}.simple .emblem{width:22px;height:26px}
+ .simple #simpleBar{gap:5px}#language{max-width:92px;font-size:13px}#viewMode{font-size:12px;padding-inline:7px}
+ .simple header .wrap{gap:8px}.simple #roomTools{padding-top:6px}
+ #launchOnly{margin-top:16px}.runner{min-height:80px;padding:13px 12px;border-radius:12px;gap:9px;grid-template-columns:24px minmax(0,1fr) auto}
+ .runner .rank{width:24px;height:24px;font-size:13px}.runner .rclock{font-size:clamp(36px,11.5vw,52px)}
+ #simpleHint{margin-bottom:12px;font-size:13px}#simpleState{font-size:12px}
+ #runners{gap:8px}#quickJoin{margin-top:5vh}
+}
+.launchWord{display:none}.runner[data-state=now] .launchWord{display:block;color:#123d2a;font-weight:800;font-size:15px;white-space:normal;overflow-wrap:anywhere}</style></head><body>
 <header><div class="wrap row"><div class="brand"><svg class="emblem" viewBox="0 0 40 44"><path d="M3 6 20 2l17 4v16q0 11-17 20Q3 33 3 22Z" fill="#1b335c"/><path fill="currentColor" stroke="none" d="M9 12h5v4h4v-4h4v4h4v-4h5v8l-3 2v8l-6 4v-7a2 2 0 1 0-4 0v7l-6-4v-8l-3-2Z"/></svg>Rally Coordinator <span class="badge">V2</span></div>
-<div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
+<div id="simpleBar"><select id="language" aria-label="Language"></select><button id="viewMode"></button></div><div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
 <main class="wrap">
+<section class="panel" id="quickJoin">
+<h1 id="quickTitle"></h1>
+<form id="quickForm"><input id="quickCode" maxlength="32" required autocomplete="off" spellcheck="false">
+<button class="primary" id="joinQuick"></button></form>
+<button id="hostQuick"></button>
+<button id="tryQuick"></button><div class="err" id="quickError" role="alert"></div>
+</section>
+<section hidden id="launchOnly">
+<div id="simpleTitleRow"><h1 id="simpleTitle"></h1><div id="simpleState"></div></div>
+<div id="simpleHint"></div><div id="runners"></div>
+<div id="simpleBlock"></div><button id="simpleAction" hidden></button>
+</section>
 <section class="panel" id="lobby"><h1>Join a rally room</h1><p>Coordinate launches and track the castle in real time.</p>
 <form id="join" class="stack"><label>Your name<input id="name" required maxlength="32" placeholder="Player name" autocomplete="nickname"></label>
 <div class="row"><label>Room code<input id="room" required maxlength="32" pattern="[A-Za-z0-9_-]+" autocomplete="off" placeholder="WOLF42"></label><button type="button" id="generate">Generate</button></div>
@@ -441,7 +500,7 @@ function network(){
  $('network').className='sub '+(local||!connected||!clockReady?'warn':'active')
 }
 function enter(){
- visible=true;$('lobby').hidden=true;$('session').hidden=false;$('roomTools').hidden=false;
+ visible=true;$('viewMode').disabled=false;$('launchOnly').hidden=false;$('quickJoin').hidden=true;$('lobby').hidden=true;$('session').hidden=false;$('roomTools').hidden=false;
  $('share').hidden=local;$('code').textContent=code;
  $('who').textContent=user+' · '+(coordinator?'Coordinator':'Rally Leader');network();
  try{mine=localStorage.getItem('rally3/'+code)||''}catch{}
@@ -800,7 +859,7 @@ function render(){
  $('actions').innerHTML='<span id="phase">'+(live?'Live':'Planning')+'</span>'+(coordinator?(live?'<button id="abort" class="danger">Abort &amp; Reset</button>':'<button class="go" id="go" '+(blocking.length?'disabled':'')+'>GO · 10s</button>'):'');
  if($('go'))$('go').onclick=()=>fireSequence();
  if($('abort'))$('abort').onclick=abort;
- $('flash').dataset.ui='';$('flash').innerHTML='';mapView();grounds.refresh();side();timeline();listView();showTab(tab);lastUpdate=0;tick()
+ $('flash').dataset.ui='';$('flash').innerHTML='';mapView();grounds.refresh();side();timeline();listView();showTab(tab);drawSimple();lastUpdate=0;tick()
 }
 function status(b,large=false){
  const label=large?(b.key==='pre'||b.key==='wait'?'Launch in':stages[b.key][0].toUpperCase()):stages[b.key][0];
@@ -808,11 +867,12 @@ function status(b,large=false){
 }
 function ink(el,text,col){if(el){if(el.textContent!==text)el.textContent=text;el.style.setProperty('--sc',col)}}
 function tick(){
- if(!visible||!seq||(!local&&!clockReady))return;
+ if(!visible||!seq)return;
+ if(!local&&!clockReady){if(simple)tickSimple(now());return}
  const t=now(),s=seq;
  if(live&&$('now'))$('now').style.left=Math.min(100,Math.max(0,(t-s.startedAt)*100/Number($('now').dataset.span)))+'%';
  if(performance.now()-lastUpdate<90&&lastUpdate)return;
- lastUpdate=performance.now();syncEnemies(t);
+ lastUpdate=performance.now();if(simple){tickSimple(t);if(live)record(s,t);return}syncEnemies(t);
  const own=s.entries.find(e=>e.id===mine);
  if(!coordinator&&!own)ink($('mine'),room.players[mine]?'Standby':'Pick your player above',stages.wait[1]);
  if(!live){
@@ -1316,7 +1376,123 @@ $('centerMap').onclick=()=>{angle=.74;tilt=.8;zoom=1;dirty=true};
 return {paint,refresh,stop}
 })();
 
-function frame(ms){requestAnimationFrame(frame);if(visible&&!document.hidden){tick();grounds.paint(ms)}}
+// The countdown view shares room data, absolute launch times and permissions with Castle View.
+const words={
+ en:'English|Rally countdown|Room code|Join|Create or manage room|Practice|Full view|Countdown|Tap your name|Waiting|Start countdown|Launch!|Reset|Share|Leave|Complete|Stop|Offline|No launches|New room',
+ zh:'简体中文|集结倒计时|房间号|加入|创建或管理房间|练习|完整视图|倒计时|点击你的名字|等待中|开始倒计时|发起集结|重置|分享|离开|已结束|停止|离线|暂无集结|新房间',
+ 'zh-Hant':'繁體中文|集結倒數|房間號碼|加入|建立或管理房間|練習|完整檢視|倒數|點選你的名字|等待中|開始倒數|發起集結|重設|分享|離開|已結束|停止|離線|暫無集結|新房間',
+ ko:'한국어|집결 카운트다운|방 코드|참여|방 만들기 / 관리|연습|전체 보기|카운트다운|본인 이름을 누르세요|대기 중|카운트다운 시작|집결 시작|초기화|공유|나가기|완료|중지|오프라인|집결 없음|새 방',
+ ja:'日本語|集結カウントダウン|ルームコード|参加|ルーム作成・管理|練習|詳細表示|カウント|自分の名前をタップ|待機中|カウント開始|集結開始|リセット|共有|退出|終了|停止|オフライン|集結なし|新規ルーム',
+ es:'Español|Cuenta atrás|Código de sala|Entrar|Crear o gestionar sala|Practicar|Vista completa|Cuenta atrás|Toca tu nombre|En espera|Iniciar cuenta atrás|¡Ya!|Reiniciar|Compartir|Salir|Fin|Parar|Sin conexión|Sin salidas|Nueva sala',
+ fr:'Français|Compte à rebours|Code de salle|Rejoindre|Créer ou gérer la salle|Essai|Vue complète|Décompte|Touchez votre nom|En attente|Lancer le décompte|Partez !|Réinitialiser|Partager|Quitter|Terminé|Arrêter|Hors ligne|Aucun départ|Nouvelle salle',
+ de:'Deutsch|Countdown|Raumcode|Beitreten|Raum erstellen oder leiten|Üben|Vollansicht|Countdown|Tippe auf deinen Namen|Warten|Countdown starten|Los!|Zurücksetzen|Teilen|Verlassen|Fertig|Stopp|Offline|Keine Starts|Neuer Raum',
+ it:'Italiano|Conto alla rovescia|Codice stanza|Entra|Crea o gestisci stanza|Prova|Vista completa|Timer|Tocca il tuo nome|In attesa|Avvia il conto|Via!|Azzera|Condividi|Esci|Fine|Ferma|Offline|Nessuna partenza|Nuova stanza',
+ pt:'Português|Contagem regressiva|Código da sala|Entrar|Criar ou gerenciar sala|Treinar|Visão geral|Contagem|Toque no seu nome|Aguardando|Iniciar contagem|Já!|Reiniciar|Compartilhar|Sair|Fim|Parar|Sem conexão|Sem partidas|Nova sala',
+ ar:'العربية|العد التنازلي|رمز الغرفة|انضمام|إنشاء غرفة أو إدارتها|تدريب|عرض كامل|المؤقت|اضغط على اسمك|انتظار|بدء العد التنازلي|انطلق|إعادة ضبط|مشاركة|خروج|انتهى|إيقاف|غير متصل|لا توجد تجمعات|غرفة جديدة',
+ ru:'Русский|Обратный отсчёт|Код комнаты|Войти|Создать комнату или управлять|Тренировка|Полный вид|Таймер|Нажмите на своё имя|Ожидание|Начать отсчёт|Старт!|Сброс|Поделиться|Выйти|Завершено|Стоп|Нет связи|Нет запусков|Новая комната',
+ tr:'Türkçe|Geri sayım|Oda kodu|Katıl|Oda oluştur veya yönet|Deneme|Tam görünüm|Sayaç|Adına dokun|Bekleniyor|Geri sayımı başlat|Başla!|Sıfırla|Paylaş|Çık|Tamamlandı|Durdur|Çevrimdışı|Başlangıç yok|Yeni oda',
+ id:'Indonesia|Hitung mundur|Kode ruang|Gabung|Buat atau kelola ruang|Latihan|Tampilan penuh|Timer|Ketuk namamu|Menunggu|Mulai hitung mundur|Mulai!|Atur ulang|Bagikan|Keluar|Selesai|Hentikan|Luring|Tidak ada reli|Ruang baru',
+ vi:'Tiếng Việt|Đếm ngược|Mã phòng|Tham gia|Tạo hoặc quản lý phòng|Tập thử|Đầy đủ|Đếm ngược|Chạm vào tên bạn|Đang chờ|Bắt đầu đếm|Bắt đầu!|Đặt lại|Chia sẻ|Thoát|Xong|Dừng|Ngoại tuyến|Không có lượt|Phòng mới',
+ th:'ไทย|นับถอยหลัง|รหัสห้อง|เข้าร่วม|สร้างหรือจัดการห้อง|ฝึกซ้อม|แบบเต็ม|จับเวลา|แตะชื่อของคุณ|กำลังรอ|เริ่มนับถอยหลัง|เริ่มเลย|รีเซ็ต|แชร์|ออก|เสร็จสิ้น|หยุด|ออฟไลน์|ไม่มีการรวมพล|ห้องใหม่',
+ fil:'Filipino|Countdown|Code ng kuwarto|Sumali|Gumawa o mamahala ng kuwarto|Magsanay|Buong view|Timer|Pindutin ang pangalan mo|Naghihintay|Simulan ang countdown|Simula!|I-reset|Ibahagi|Lumabas|Tapos na|Ihinto|Offline|Walang rally|Bagong kuwarto'
+};
+let simple=new URLSearchParams(location.search).get('view')!=='full';
+let language=navigator.language||'en',labels=[],runners=[],sounded='',lastShown='';
+language=/^zh-(TW|HK|MO|Hant)/i.test(language)?'zh-Hant':language.split('-')[0];
+if(language==='tl')language='fil';
+try{language=localStorage.getItem('launchLang')||language}catch{}
+if(!Object.hasOwn(words,language))language='en';
+$('language').innerHTML=Object.entries(words).map(([id,v])=>option(id,v.split('|')[0],language)).join('');
+$('language').onchange=e=>{
+ language=e.target.value;
+ try{localStorage.setItem('launchLang',language)}catch{}
+ setView(simple)
+};
+function setView(on){
+ simple=on;labels=words[language].split('|');
+ document.body.classList.toggle('simple',on);
+ document.documentElement.lang=on?language:'en';
+ $('viewMode').textContent=on?labels[6]:'Countdown';
+ $('share').textContent=on?labels[13]:'Share link';$('leave').textContent=on?labels[14]:'Leave';
+ $('quickTitle').textContent=labels[1];$('quickCode').placeholder=labels[2];$('quickCode').setAttribute('aria-label',labels[2]);
+ $('joinQuick').textContent=labels[3];$('hostQuick').textContent=labels[4];$('tryQuick').textContent='▷ '+labels[5];
+ $('quickJoin').hidden=visible;$('launchOnly').hidden=!visible;
+ if(visible&&seq){
+  if(on){grounds.stop();drawSimple();tickSimple(now())}
+  else {lastUpdate=0;tick()}
+ }
+}
+$('viewMode').onclick=()=>{setView(!simple);window.scrollTo(0,0)};
+$('quickCode').value=query?.toUpperCase()||'';
+$('quickForm').onsubmit=e=>{
+ e.preventDefault();const k=$('quickCode').value.trim().toUpperCase();
+ if(!validCode(k)){$('quickError').textContent=labels[2]+' · A–Z / 0–9';return}
+ $('room').value=k;$('role').value='viewer';$('name').value='Player '+sessionId.slice(0,4);
+ $('join').requestSubmit()
+};
+$('hostQuick').onclick=()=>{
+ const k=$('quickCode').value.trim().toUpperCase();
+ if(k)$('room').value=k;else generateCode();
+ $('role').value='coordinator';$('name').value='Coordinator';$('join').requestSubmit()
+};
+$('tryQuick').onclick=()=>$('practice').click();
+new MutationObserver(()=>{
+ $('quickError').textContent=$('error').textContent==='Connecting…'?'…':$('error').textContent;
+ for(const id of ['hostQuick','joinQuick','tryQuick','viewMode'])$(id).disabled=$('enter').disabled&&!visible
+}).observe($('error'),{childList:true,subtree:true});
+function drawSimple(){
+ const entries=seq.entries.filter(e=>!e.defender).sort((a,b)=>a.launchAt-b.launchAt);
+ runners=entries.map((e,i)=>{
+  const row=document.createElement('button'),selected=e.id===mine;
+  row.className='runner';row.dataset.id=e.id;row.setAttribute('aria-pressed',String(selected));
+  row.innerHTML='<span class="rank">'+(selected?'★':i+1)+'</span><div style="min-width:0"><bdi class="rname">'+esc(room.players[e.id].name)+'</bdi><span class="launchWord" dir="auto">'+labels[11]+'</span></div><span class="rclock" dir="ltr"></span>';
+  row.onclick=()=>{chooseMe(selected?'':e.id);window.scrollTo(0,0)};
+  return {e,row,clock:row.lastElementChild,selected}
+ });
+ $('runners').replaceChildren(...[...runners].sort((a,b)=>Number(b.selected)-Number(a.selected)).map(o=>o.row));
+ $('simpleTitle').textContent=labels[1];
+ $('simpleHint').textContent=!runners.length?labels[18]:runners.some(o=>o.selected)?'★ '+room.players[mine].name:'☆ '+labels[8];
+ const blocked=problems(room,seq).blocking;
+ $('simpleBlock').textContent=coordinator&&!live?blocked.join(' '):'';
+ const action=$('simpleAction');action.hidden=!coordinator;action.disabled=!live&&!!blocked.length;
+ action.className=live?'danger':'primary';
+ action.onclick=()=>live?abort():fireSequence();
+ lastShown='';
+}
+function launchTone(){
+ try{navigator.vibrate?.([400])}catch{}
+ if(audio?.state!=='running')return;
+ const osc=audio.createOscillator(),g=audio.createGain(),a=audio.currentTime;
+ osc.frequency.value=1140;osc.connect(g);g.connect(audio.destination);
+ g.gain.setValueAtTime(.15,a);g.gain.exponentialRampToValueAtTime(.001,a+.42);osc.start(a);osc.stop(a+.43)
+}
+function tickSimple(t){
+ const synced=local||connected&&clockReady;
+ let done=live;
+ for(const {e,row,clock,selected} of runners){
+  const left=e.launchAt-(live?t:seq.startedAt);
+  const phase=!synced?'offline':!live?'ready':left>3000?'wait':left>0?'warn':left>-1000?'now':'done';
+  const value=phase==='offline'?'—':phase==='done'?'✓':phase==='now'?'▶ GO!':formatMs(left);
+  if(phase!=='done')done=false;
+  if(clock.textContent!==value){clock.textContent=value;clock.classList.toggle('long',value.length>5)}
+  if(row.dataset.state!==phase)row.dataset.state=phase;
+  if(!selected||!live||!synced)continue;
+  const key=seq.key+e.id;
+  if(phase==='warn'&&alerted!==key){alerted=key;signal()}
+  if(phase==='now'&&sounded!==key){sounded=key;launchTone()}
+ }
+ const badge=!synced?'⚠ '+labels[17]:done?labels[15]:live?'● '+runners.filter(o=>o.row.dataset.state==='done').length+' / '+runners.length:'◷ '+labels[9];
+ const message=(local?labels[5]+' · ':'')+badge;
+ if(lastShown!==message){
+  lastShown=message;$('simpleState').textContent=message;
+  $('simpleAction').textContent=!live?'▷ '+labels[10]:done?'↻ '+labels[12]:'■ '+labels[16];
+ }
+ if(!synced)$('simpleAction').disabled=true;
+ else if(live||!$('simpleBlock').textContent)$('simpleAction').disabled=false
+}
+setView(simple);
+
+function frame(ms){requestAnimationFrame(frame);if(visible&&!document.hidden){tick();if(!simple)grounds.paint(ms)}}
 requestAnimationFrame(frame);
 </script>
 </body></html>
