@@ -1,4 +1,4 @@
-"""Local Mac launcher. Only the fixed Jeabslist player endpoint accepts a key."""
+"""Local Mac launcher. Use only fixed Jeabslist player and Mystic Trial routes."""
 import json, re, secrets, subprocess, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -13,12 +13,12 @@ def get_key():
                         '-s','Jeabslist Pull Power App','-w'], capture_output=True,timeout=12)
     return r.stdout.decode().strip() if not r.returncode else ''
 
-def fetch_player(pid,key):
+def fetch_data(path,key):
     if not re.fullmatch(r'[A-Za-z0-9_.-]{10,200}',key):
         return 401,b'{}'
     r = subprocess.run(['/usr/bin/curl','-q','-sS','--max-time','15','--max-filesize','1048576',
        '-A','RallyCoordinator-Mac/1.0','-H','@-','-w','\\n%{http_code}',
-       'https://jeabslist.com/api/v1/players/'+pid+'?refresh=1'],
+       'https://jeabslist.com/api/v1/'+path],
        input=('Authorization: Bearer '+key+'\nAccept: application/json\n').encode(),capture_output=True)
     body,_,status=r.stdout.rpartition(b'\n')
     if r.returncode or not status.isdigit():
@@ -57,11 +57,16 @@ class Handler(BaseHTTPRequestHandler):
             q=json.loads(self.rfile.read(n))
             last_activity=time.monotonic()
             if q=={}:return self.send(200)
-            if not isinstance(q,dict) or not isinstance(q.get('id'),str) or not re.fullmatch('[0-9]{1,15}',q['id']):
+            if not isinstance(q,dict): return self.send(400)
+            if isinstance(q.get('kingdom'),str) and re.fullmatch('[1-9][0-9]{0,5}',q['kingdom']):
+                path='kingdoms/'+q['kingdom']+'/leaderboards/20'
+            elif isinstance(q.get('id'),str) and re.fullmatch('[0-9]{1,15}',q['id']):
+                path='players/'+q['id']+'?refresh=1'
+            else:
                 return self.send(400)
             token=self.headers.get('Authorization','')
             key=token[7:] if token.startswith('Bearer ') else get_key()
-            self.send(*fetch_player(q['id'],key))
+            self.send(*fetch_data(path,key))
         except (ValueError, OSError, subprocess.TimeoutExpired):
             self.send(502)
 

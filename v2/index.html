@@ -296,7 +296,7 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 .summary .adjustTeam{margin-top:8px;gap:3px}
 .summary .adjustTeam button{font-size:12px}
 @media(max-width:560px){#session[data-tab=castle] .strip{grid-template-columns:1fr}}
-</style></head><body>
+.rankHeader{display:flex;align-items:center;justify-content:space-between;gap:4px;color:#b4d3ff;font-size:15px}.rankFields{display:grid;grid-template-columns:83px minmax(0,1fr);gap:9px;margin-top:7px}.rankFields>*{min-width:0}.rankFields select{width:100%;text-overflow:ellipsis}.rankHeader button{font-size:13px;padding:5px 8px;min-height:32px}#rankInfo{display:block;margin:6px 0 10px;padding-bottom:8px;border-bottom:1px solid #354664}</style></head><body>
 <header><div class="wrap row"><div class="brand"><svg class="emblem" viewBox="0 0 40 44"><path d="M3 6 20 2l17 4v16q0 11-17 20Q3 33 3 22Z" fill="#1b335c"/><path fill="currentColor" stroke="none" d="M9 12h5v4h4v-4h4v4h4v-4h5v8l-3 2v8l-6 4v-7a2 2 0 1 0-4 0v7l-6-4v-8l-3-2Z"/></svg>Rally Coordinator <span class="badge">V2</span></div>
 <div id="simpleBar"><select id="language" aria-label="Language"></select><button id="viewMode"></button></div><div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
 <main class="wrap">
@@ -680,8 +680,77 @@ function portrait(p){
  const url=photoURL(p?.avatar);
  return url?'<img class="portrait" alt="" referrerpolicy="no-referrer" src="'+esc(url)+'" onerror="this.hidden=true">':''
 }
+const mysticCache=new Map(),chosenKingdom={};
+function mysticPicker(p,field,name,key,access,button){
+ const side=name.id==='ename'?'away':'home',king=$('rankKing'),list=$('rankList'),info=$('rankInfo'),refresh=$('rankRefresh');
+ const valid=k=>/^[1-9][0-9]{0,5}$/.test(k);
+ const previous=Object.values((side==='away'?room.enemies:room.players)||{}).find(x=>valid(x.sourceKingdom));
+ king.value=p?.sourceKingdom||chosenKingdom[side]||previous?.sourceKingdom||(side==='away'?'1920':'1884');
+ let pending,delay,selected=p?.sourceKingdom||'',rows=[];
+ function stop(){clearTimeout(delay);pending?.abort();pending=null}
+ function show(data){
+  rows=data;
+  list.replaceChildren(new Option('Choose a player…',''));
+  for(const row of rows)list.add(new Option('#'+row.rank+'  ·  '+row.name,row.id));
+  list.value=rows.some(r=>r.id===field.value)?field.value:'';
+  list.disabled=!rows.length;
+  info.textContent=rows.length?'K'+king.value+'  ·  '+rows.length+' of 20 ranked players':'No ranked players returned. Try another kingdom or enter an ID.'
+ }
+ async function load(force=false){
+  stop();
+  const k=king.value.trim(),token=key.value.trim()||lookupKey;
+  list.replaceChildren(new Option('Choose a player…',''));list.disabled=true;
+  if(!valid(k)){info.textContent='Enter a kingdom number.';return}
+  const cached=mysticCache.get(k);
+  if(!force&&cached&&Date.now()-cached.time<600000){show(cached.rows);return}
+  if(!macLookup&&!token){info.textContent='Enter a Jeabslist key below and press Refresh.';return}
+  info.textContent='Loading K'+k+'…';
+  const ctrl=pending=new AbortController(),timer=setTimeout(()=>ctrl.abort(),20000);
+  try{
+   const response=await fetch(macLookup?location.pathname:'https://jeabslist.com/api/v1/kingdoms/'+k+'/leaderboards/20',{
+    ...(macLookup?{method:'POST',body:JSON.stringify({kingdom:k})}:{}),
+    headers:{...(macLookup?{'Content-Type':'application/json'}:{}),Accept:'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+    signal:ctrl.signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error'
+   });
+   if(pending!==ctrl||!king.isConnected)return;
+   if(!response.ok){
+    if(response.status===401||response.status===403)access.open=true;
+    info.textContent=({401:'Enter your Jeabslist API key and refresh.',402:'Jeabslist Premium required.',403:'Check leaderboard access.',404:'Leaderboard unavailable for this kingdom.',429:'Rate limit reached. Try again later.'})[response.status]||'Leaderboard unavailable. Try an ID or manual name.';return
+   }
+   const data=await response.json();
+   if(pending!==ctrl||!king.isConnected)return;
+   if(String(data.kingdom_id??k)!==k||String(data.board_type??20)!=='20'||!Array.isArray(data.entries))throw Error();
+   const sorted=new Map(),seen=new Set();
+   for(const entry of data.entries){
+    const rank=Number(entry?.rank),id=String(entry?.player_id??'');
+    if(!Number.isInteger(rank)||rank<1||rank>20||!/^[1-9]\d{0,14}$/.test(id)||sorted.has(rank)||seen.has(id))continue;
+    seen.add(id);sorted.set(rank,{rank,id,name:String(entry.name||id).slice(0,120)})
+   }
+   const entries=[...sorted.values()].sort((a,b)=>a.rank-b.rank);
+   mysticCache.set(k,{time:Date.now(),rows:entries});
+   if(key.value.trim()===token&&token){lookupKey=token;key.value='';key.placeholder='Key in use';access.open=false}
+   chosenKingdom[side]=k;show(entries)
+  }catch{if(pending===ctrl)info.textContent='Cannot load rankings. Try Refresh, manual entry or the Mac app.'}
+  finally{clearTimeout(timer);if(pending===ctrl)pending=null}
+ }
+ king.oninput=()=>{stop();list.disabled=true;list.replaceChildren();info.textContent='';delay=setTimeout(load,450)};
+ king.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();load(true)}};
+ refresh.onclick=()=>load(true);
+ field.addEventListener('input',()=>{list.value='';selected=''});
+ list.onchange=()=>{
+  const row=rows.find(r=>r.id===list.value);if(!row)return;
+  field.value=row.id;field.oninput();selected=king.value.trim();chosenKingdom[side]=selected;
+  name.value=row.name.slice(0,32);button.click()
+ };
+ key.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(field.value)button.click();else load(true)}};
+ $('ksforget').addEventListener('click',()=>{stop();mysticCache.clear();list.replaceChildren();list.disabled=true;info.textContent=''});
+ $('modal').addEventListener('close',stop,{once:true});
+ load();
+ return ()=>selected
+}
+
 function profileFields(p){
- return '<div class="profileBox"><label for="ksid">Kingshot player ID <small>Optional</small></label><div class="profileLine"><input id="ksid" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Player ID" value="'+esc(p?.kingshotId)+'"><button type="button" id="ksfetch">Look up</button></div>'+
+ return '<div class="profileBox"><div class="rankHeader"><b>Mystic Trials · Top 20</b><button type="button" id="rankRefresh">↻ Refresh</button></div><div class="rankFields"><label>Kingdom<input id="rankKing" inputmode="numeric" maxlength="6" autocomplete="off"></label><label>Ranked player<select id="rankList" disabled></select></label></div><small id="rankInfo" role="status"></small><label for="ksid">Kingshot player ID <small>Optional</small></label><div class="profileLine"><input id="ksid" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Player ID" value="'+esc(p?.kingshotId)+'"><button type="button" id="ksfetch">Look up</button></div>'+
  '<details id="ksaccess"><summary>Jeabslist API key'+(macLookup?' · Mac Keychain':'')+'</summary><input type="password" id="kskey" placeholder="Session key" aria-label="Jeabslist API key" autocomplete="off"><small>'+(macLookup?'Uses your saved Pull Power key when available. ':'')+'A typed key stays in memory until reload.</small> <button type="button" id="ksforget">Clear typed key</button></details>'+
  '<div class="profileLine"><span id="ksphoto">'+portrait(p)+'</span><small role="status" id="ksmsg"></small></div></div>'
 }
@@ -723,10 +792,11 @@ function profileSetup(p,name,save){
   }catch{if(ctrl===request)msg.textContent=macLookup?'Lookup failed. Check your connection or enter a name.':'Browser lookup failed. Try the Mac app or enter a name.'}
   finally{clearTimeout(timeout);if(ctrl===request){button.disabled=save.disabled=false;request=null}}
  };
+ const source=mysticPicker(p,field,name,key,access,button);
  return ()=>{
   const kingshotId=field.value.trim();
   if(kingshotId&&!/^[0-9]{1,15}$/.test(kingshotId)){msg.textContent='Use digits only or clear the ID.';field.focus();return null}
-  return kingshotId?{kingshotId,...(avatar?{avatar}:{})}:{}
+  return kingshotId?{kingshotId,...(source()?{sourceKingdom:source()}:{}),...(avatar?{avatar}:{})}:{}
  }
 }
 
@@ -771,7 +841,7 @@ function enemyForm(id='',tile=''){
    await change(d=>{
     const p=d.enemies?.[key],t=now();
     if(id&&!p)throw Error('Enemy no longer exists.');
-    const next={...p,name,marchMs,tile};delete next.avatar;delete next.kingshotId;Object.assign(next,identity);
+    const next={...p,name,marchMs,tile};delete next.sourceKingdom;delete next.avatar;delete next.kingshotId;Object.assign(next,identity);
     if((start||remaining)&&!local&&!clockReady)throw Error('Waiting for Firebase time.');
     if(start){next.launchAt=t+300000;next.runId=uid()}
     if(remaining){

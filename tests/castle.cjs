@@ -65,6 +65,15 @@ assert.equal(await l.innerText('#simpleTitle'),'集结倒计时');
 await click(l,'.runner:has-text("MkUltra")'); assert.equal(await l.innerText('.runner[aria-pressed=true] .rname'),'MkUltra');
 const fakeKey='TEST_KEY_DO_NOT_SHARE';
 for(const p of [c,l])await p.route('https://images.test/p.png',r=>r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4z8DwHwAFAAH/VscvDQAAAABJRU5ErkJggg==','base64')}));
+const requests=[];
+await c.route('https://jeabslist.com/api/v1/kingdoms/**',r=>{
+ const k=r.request().url().split('/').at(-3);
+ assert.equal(r.request().headers().authorization,'Bearer '+fakeKey);
+ assert(r.request().url().endsWith('/leaderboards/20'));
+ requests.push(k);
+ const entries=Array.from({length:22},(_,i)=>({rank:i+1,name:i?'Leader '+(i+1):k==='1884'?'MkUltra':'Red Keep',player_id:i?String(300+i):k==='1884'?'111':'222'})).reverse();
+ return r.fulfill({json:{kingdom_id:Number(k),board_type:20,entries}})
+});
 await c.route('https://jeabslist.com/api/v1/players/**',r=>{
  assert.equal(r.request().headers().authorization,'Bearer '+fakeKey);
  const id=r.request().url().split('/').pop().split('?')[0];
@@ -73,7 +82,10 @@ await c.route('https://jeabslist.com/api/v1/players/**',r=>{
 await click(c,'#quickOptions summary');await click(c,'#quickRoster button:has-text("MkUltra")');
 await c.fill('#ksid','999');await click(c,'#ksfetch');await c.fill('#kskey',fakeKey);await click(c,'#ksfetch');
 await c.waitForSelector('#ksmsg:has-text("not found")');assert.equal(await c.inputValue('#pname'),'MkUltra');
-await c.fill('#pname','');await c.fill('#ksid','111');await click(c,'#ksfetch');await c.waitForSelector('#ksphoto img');
+await c.fill('#pname','');await click(c,'#rankRefresh');await c.waitForSelector('#rankList:enabled');
+assert.equal(await c.locator('#rankList option').count(),21);assert.equal(await c.inputValue('#rankKing'),'1884');
+assert.equal(await c.locator('#rankList option').last().getAttribute('value'),'319');
+await c.selectOption('#rankList','111');await c.waitForSelector('#ksphoto img');
 assert.equal(await c.inputValue('#pname'),'MkUltra');await c.screenshot({path:'shots/lookup.png'});
 await click(c,'#save');await l.waitForSelector('.rank img');
 assert.equal(Object.values(data.players).find(p=>p.kingshotId==='111').avatar,'https://images.test/p.png');
@@ -81,11 +93,12 @@ assert(!JSON.stringify(data).includes(fakeKey));
 await click(c,'#quickOptions summary');
 assert.equal(await c.locator('.squad').count(),2);
 await click(c,'#viewMode');await click(c,'button[data-tab="timeline"]');await click(c,'#viewMode');
-await click(c,'#quickAdd');await c.waitForSelector('#playerForm');await c.keyboard.press('Escape');
+await click(c,'#quickAdd');await c.waitForSelector('#rankList:enabled');assert.deepEqual(requests,['1884']);
+await c.fill('#rankKing','1934');await c.waitForSelector('#rankList:enabled');assert.equal(requests.at(-1),'1934');await c.keyboard.press('Escape');
 await click(c,'#quickOptions summary');await c.waitForSelector('#moreTeam');
 await click(c,'#side [data-step="1"]');await tick(0);assert.equal(data.teams.B.arriveOffsetSecs,6);
 await click(c,'#side [data-step="-1"]');await tick(0);await click(c,'#quickOptions summary');
-await click(c,'#quickEnemy');await c.fill('#ksid','222');await click(c,'#ksfetch');await c.waitForSelector('#ksphoto img');assert.equal(await c.inputValue('#ename'),'Red Keep');await c.fill('#emarch','0:36');await click(c,'#estart');await click(c,'#esave');await tick(0);
+await click(c,'#quickEnemy');await c.waitForSelector('#rankList:enabled');assert.equal(await c.inputValue('#rankKing'),'1920');await c.selectOption('#rankList','222');await c.waitForSelector('#ksphoto img');assert.equal(await c.inputValue('#ename'),'Red Keep');await c.fill('#emarch','0:36');await click(c,'#estart');await click(c,'#esave');await tick(0);
 await l.waitForSelector('.enemyName img');assert(!JSON.stringify(data).includes(fakeKey));assert.equal(await l.innerText('#quickEnemies .enemyTime'),'5:00');
 assert.equal(await l.locator('.enemyActions').count(),0);
 for(const page of [c,l]){
