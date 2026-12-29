@@ -26,25 +26,24 @@ try{
  assert.equal(await barColor('A'),'rgb(240, 82, 82)');
  for(const width of [320,390,480,768,1440]){
   await p.setViewportSize({width,height:844});
-  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&Array.from(document.querySelectorAll('#runners .personalAdjust')).every(bar=>{
-   const a=bar.getBoundingClientRect(),b=bar.nextElementSibling.getBoundingClientRect();
-   return a.right<=b.left&&a.top<b.bottom&&b.top<a.bottom
-  })));
+  assert.equal(await p.locator('#runners [data-nudge]').count(),0);
+  await click('[data-squad=A] .runner');await p.waitForSelector('#modal [data-nudge]');
+  assert(await p.evaluate(()=>modal.scrollWidth<=modal.clientWidth));await click('#popDone');
  }
  await p.setViewportSize({width:390,height:844});
  await p.screenshot({path:'shots/compact-phone.png',fullPage:true});
- const c='#runners [data-squad=C] .personalAdjust';
- await click(c+' [data-nudge="1"]');
+ const nudge=async(team,n)=>{await click('[data-squad="'+team+'"] .runner');await click('#modal [data-nudge="'+n+'"]');await click('#popDone')};
+ const c='#modal .personalAdjust';
+ await nudge('C',1);
  assert.equal(await p.innerText('[data-squad=C] .rclock'),'4:55');
  assert.equal(await p.innerText('[data-squad=B] .rclock'),'4:40');
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await advance(292000);await click(c+' [data-nudge="-10"]');
+ await advance(292000);await nudge('C',-10);
  await p.waitForSelector(c,{state:'hidden'});assert.deepEqual(await sizes(),base);
  assert.equal(await p.innerText('[data-squad=C] .rclock'),'0:38');
  assert.equal(await barColor('C'),'rgb(88, 218, 207)');
  await click('#simpleAction');await click('#simpleAction');await advance(40000);
  assert.equal(await p.innerText('[data-squad=C] .rclock'),'4:54');
- const nudge=(team,n)=>click('[data-squad="'+team+'"] [data-nudge="'+n+'"]');
  await nudge('C',10);assert.equal(await p.locator('.runner[aria-pressed=true]').count(),0);await nudge('B',-1);
  assert.equal(await p.innerText('[data-squad=C] .rclock'),'5:04');
  assert.equal(await p.innerText('[data-squad=B] .rclock'),'4:39');
@@ -52,7 +51,7 @@ try{
  await nudge('B',-10);
  assert.equal(await p.innerText('[data-squad=B] .rclock'),'0:33');
  assert.equal(await p.locator('[data-squad=B] .personalAdjust').isVisible(),false);
- assert.equal(await p.locator('[data-squad=A] .personalAdjust:visible').count(),1);
+ assert.equal(await p.locator('[data-squad=A] .personalAdjust:visible').count(),0);
  await nudge('C',1);
  assert.equal(await p.innerText('[data-squad=C] .rclock'),'0:28');
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

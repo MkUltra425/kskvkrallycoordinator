@@ -365,6 +365,22 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 #flash:not(:empty){display:flex;align-items:center;flex-wrap:wrap;gap:7px}
 #flash [data-clear]{border-color:#b98e46;color:#ffdb88}
 #flash b{font-size:14px}
+#rallyPopup{text-align:center;padding-top:10px}
+#popTime{color:var(--tone);font-weight:800;font-size:54px;line-height:1.12;font-variant-numeric:tabular-nums;letter-spacing:-2px;margin-top:14px}
+#popPhase{font-weight:700;color:var(--tone);margin:3px 0 17px}
+#rallyPopup .personalAdjust{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#rallyPopup .personalAdjust button{font-size:16px;min-height:46px}
+#rallyPopup .personalAdjust[hidden]{display:none!important}
+#capture{margin-top:12px;width:100%;background:#ffcf72;border-color:#ffd999;color:#221b0c;font-size:17px;min-height:45px}
+#capture:disabled{opacity:.55}
+#captureHint{display:block;margin-top:6px}
+.popupFooter{display:flex;gap:8px;margin-top:18px;border-top:1px solid var(--border);padding-top:15px}
+.popupFooter .primary{flex:1}
+.enemyQuick:has(button:not([hidden])){display:flex;align-items:center}
+.enemyQuick button{padding:4px 9px;min-height:36px;font-size:14px}
+.enemyQuick:has(button:not([hidden])):has([data-op=start]:not([hidden])) button[data-op=start]{background:#762a3b;border-color:#b34257}
+.enemyRow,.listrow[role=button]{cursor:pointer}
+@media(max-width:420px){.enemyQuick button{max-width:75px;font-size:12px;white-space:normal;padding:3px}}
 </style></head><body>
 <header><div class="wrap row"><div class="brand"><svg class="emblem" viewBox="0 0 40 44"><path d="M3 6 20 2l17 4v16q0 11-17 20Q3 33 3 22Z" fill="#1b335c"/><path fill="currentColor" stroke="none" d="M9 12h5v4h4v-4h4v4h4v-4h5v8l-3 2v8l-6 4v-7a2 2 0 1 0-4 0v7l-6-4v-8l-3-2Z"/></svg>Rally Coordinator <span class="badge">V2</span></div>
 <div id="simpleBar"><select id="language" aria-label="Language"></select><button id="viewMode"></button></div><div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
@@ -529,7 +545,7 @@ function playerButtons(e){
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('.personalAdjust [data-nudge]');
  if(!b||!coordinator||!live)return;
- const id=b.parentElement.dataset.leader,n=Number(b.dataset.nudge),key=seq.key;
+ const id=b.parentElement.dataset.leader,n=Number(b.dataset.nudge),key=$('rallyPopup')?.dataset.key;
  if(![-10,-1,1,10].includes(n))return;
  run(()=>change(d=>{
   const s=d.sequence,t=now();
@@ -543,11 +559,45 @@ document.addEventListener('click',ev=>{
  }))
 });
 
+function rallyPopup(id,enemy=false){
+ if(!coordinator)return;
+ const p=enemy?room.enemies?.[id]:room.players[id];
+ if(!p)return;
+ const e=enemy?null:seq.entries.find(v=>v.id===id);
+ const controls=enemy?'<div id="enemyNudges" class="personalAdjust">'+[-10,-1,1,10].map(n=>'<button data-op="'+n+'">'+(n<0?'−':'+')+Math.abs(n)+'s</button>').join('')+'</div>':e?playerButtons(e):'';
+ box(p.name,'<section id="rallyPopup"><div class="sub">'+(enemy?'Enemy':'Team '+esc(p.team))+' · March '+timeLabel(p)+'</div>'+
+ '<div id="popTime"></div><div id="popPhase"></div>'+controls+
+ (!enemy&&e?.team==='A'&&live?'<button id="capture" disabled>♜ In Castle</button><small id="captureHint"></small>':'')+
+ '<div class="popupFooter">'+(enemy||!live?'<button id="popEdit">Edit</button>':'')+
+ (!enemy?'<button id="popPin">'+(mine===id?'Unpin':'★ Pin')+'</button>':'')+
+ '<button id="popDone" class="primary">Done</button></div></section>');
+ const panel=$('rallyPopup');
+ panel.dataset.id=id;panel.dataset.kind=enemy?'enemy':'friendly';panel.dataset.key=live?seq.key:'';
+ $('popDone').onclick=()=>$('modal').close();
+ if($('popEdit'))$('popEdit').onclick=()=>enemy?enemyForm(id):edit(id);
+ if($('popPin'))$('popPin').onclick=()=>{$('modal').close();chooseMe(mine===id?'':id);window.scrollTo(0,0)};
+ if($('capture'))$('capture').onclick=()=>{if(seq.key!==panel.dataset.key)return;confirmClear(id);$('modal').close()};
+ if(enemy)$('enemyNudges').onclick=ev=>{const op=ev.target.dataset.op;if(op)enemyCommand(id,op)};
+ syncAdjustments(now())
+}
 function syncAdjustments(t){
- if(!coordinator||!live)return;
- for(const bar of all('.personalAdjust[data-leader]')){
-  const e=seq.entries.find(v=>v.id===bar.dataset.leader&&!v.defender);
-  bar.hidden=!e||t<e.launchAt||t>=e.launchAt+rallyMs(seq,e)||!(local||connected&&clockReady)
+ const panel=$('rallyPopup');
+ if(!coordinator||!panel||!$('modal').open)return;
+ const {id,kind,key}=panel.dataset,enemy=kind==='enemy',synced=local||connected&&clockReady;
+ const p=enemy?room.enemies?.[id]:room.players[id],e=enemy?null:seq.entries.find(v=>v.id===id);
+ if(!p||(!enemy&&key!==(live?seq.key:''))){$('modal').close();return}
+ const b=enemy?enemyState(p,t):live&&e?current(seq,e,t):null;
+ const eligible=!enemy&&live&&canCapture(seq,e,t)&&!Object.values(seq.events||{}).some(v=>v.clearedAt!=null);
+ const phase=!synced?'Offline':enemy?b.stage:!b?'Planning':eligible?'Arrived':stages[b.key][0];
+ const value=!synced?'—':enemy?b.caption:!b?timeLabel(p):eligible?'✓':t<e.launchAt?formatMs(e.launchAt-t):Number.isFinite(b.left)?formatMs(b.left):b.key==='hold'?'♜':'✓';
+ $('popTime').textContent=value;$('popPhase').textContent=phase;
+ panel.style.setProperty('--tone',eligible?'#f3cb79':b?.key==='march'?'#58dacf':stages[b?.key]?.[1]||'#c4d7ee');
+ const buttons=panel.querySelector('.personalAdjust');
+ if(buttons)buttons.hidden=!synced||b?.key!=='fill';
+ if($('capture')){
+  const taken=Object.values(seq.events||{}).some(v=>v.clearedAt!=null);
+  $('capture').hidden=taken;$('capture').disabled=!synced||!eligible;
+  $('captureHint').textContent=taken?'':eligible?'Confirm this leader as the only successful Team A rally.':t<lands(seq,e)?'Available when this leader reaches the castle.':'Capture window closed.'
  }
 }
 const waves=s=>[...new Set(s.entries.filter(e=>!e.defender).map(e=>e.team))].map(team=>{
@@ -964,10 +1014,11 @@ function enemyPanel(){
  if(!enemies().length)return;
  panel.innerHTML='<div class="row"><h3>Enemy rallies</h3><small>Tracked manually</small></div>'+enemies().map(p=>
   '<div class="enemyRow" data-enemy="'+esc(p.id)+'"><div class="enemyInfo"><strong class="enemyTime"></strong><button class="enemyName">'+portrait(p)+'<b class="clip">'+esc(p.name)+'</b><small>'+timeLabel(p)+' march · '+posLabel(p.tile)+'</small></button><div class="enemyStatus"><b></b><small></small></div></div>'+
-  (coordinator?'<div class="enemyActions"><button class="mini" data-op="start">Start 5:00</button>'+[-10,-1,1,10].map(n=>'<button class="mini" data-op="'+n+'">'+(n>0?'+':'−')+Math.abs(n)+'s</button>').join('')+'<button class="mini" data-op="reset">Reset</button></div>':'')+'</div>').join('');
+  (coordinator?'<div class="enemyActions"><button class="mini" data-op="start">Start 5:00</button><button class="mini" data-op="reset">Reset</button></div>':'')+'</div>').join('');
  panel.onclick=ev=>{
-  const row=ev.target.closest('[data-enemy]'),button=ev.target.closest('button');if(!row||!button)return;
-  if(button.dataset.op)enemyCommand(row.dataset.enemy,button.dataset.op);
+  const row=ev.target.closest('[data-enemy]'),button=ev.target.closest('button');if(!row)return;
+  if(button?.dataset.op)enemyCommand(row.dataset.enemy,button.dataset.op);
+  else if(coordinator&&row.dataset.stage==='fill')rallyPopup(row.dataset.enemy,true);
   else enemyForm(row.dataset.enemy)
  }
 }
@@ -1098,6 +1149,7 @@ function draggable(el,p){
 }
 function details(p){
  if(!p)return;
+ if(coordinator&&live&&seq.entries.some(e=>e.id===p.id))return rallyPopup(p.id);
  box(p.name,portrait(p)+'<p>Team '+esc(p.team)+' · '+posLabel(p.tile)+' · March '+timeLabel(p)+'</p><p>'+esc(p.notes)+'</p><div id="detailStage"></div>');
  $('detailStage').dataset.player=p.id
 }
@@ -1147,7 +1199,7 @@ function timeline(){
    const name=esc(room.players[e.id].name),planned=e.defender?'Garrison':rel(s,e.launchAt);
    const initial=live?'…':formatMs(e.launchAt-s.startedAt);
    const player=room.players[e.id],loc=player.tile?posLabel(player.tile).replace(' · ',' '):'Unplaced';
-   chart+='<div class="gline"><div class="glabel" title="'+name+' · '+planned+'">'+playerButtons(e)+'<div class="gtime'+(initial.length>4?' long':'')+'" id="timer-'+e.id+'" role="timer" aria-label="'+name+'">'+initial+'</div>'+
+   chart+='<div class="gline"><div class="glabel" title="'+name+' · '+planned+'"><div class="gtime'+(initial.length>4?' long':'')+'" id="timer-'+e.id+'" role="timer" aria-label="'+name+'">'+initial+'</div>'+
     '<button class="gname person" data-id="'+esc(e.id)+'" aria-label="'+(can?'Edit ':'View ')+name+'"><span class="whoRow">'+portrait(room.players[e.id])+'<b class="clip">'+name+'</b>'+deltaLabel(e)+pencil+'</span>'+
     '<small class="location '+(player.tile?'':'warn')+'">'+timeLabel(player)+' · '+loc+'</small>'+
     '<small class="stage" id="g-'+e.id+'" style="--sc:#bed1ea">'+(live?'':'After GO')+'</small></button></div><div class="track">'+bars.map(seg).join('')+'</div></div>'
@@ -1169,12 +1221,17 @@ function timeline(){
  all('#timeline .person').forEach(b=>{
   const p=roster.find(p=>p.id===b.dataset.id);
   b.onclick=()=>can?edit(p.id):details(p);
+  if(coordinator&&live&&b.closest('.gline'))b.closest('.gline').onclick=ev=>{if(!ev.target.closest('button,.seg'))details(p)};
   if(can)draggable(b,p)
  });
  all('.seg').forEach(el=>el.onclick=()=>toast(el.dataset.tip))
 }
 function listView(){
- $('list').innerHTML='<div class="row" style="margin-bottom:14px"><h2>Launch order</h2><span class="sub">'+seq.entries.length+' active</span></div>'+seq.entries.map(e=>'<div class="listrow"><div class="row"><div class="flex">'+badge(e.team)+portrait(room.players[e.id])+'<b>'+esc(room.players[e.id].name)+'</b><small>'+formatMarch(e.marchMs)+' march</small></div><b class="stage" id="l-'+e.id+'">'+(e.defender?'Garrison':'Launch '+rel(seq,e.launchAt))+'</b></div><div class="progress"><i id="bar-'+e.id+'" style="width:'+(live?'0':'100')+'%;--sc:'+color(e.team)+'"></i></div></div>').join('')+roster.filter(p=>p.role==='backup'||!p.marchMs).map(p=>'<p class="muted">'+esc(p.name)+' · '+(p.role==='backup'?'Backup':'Missing march time')+'</p>').join('')
+ $('list').innerHTML='<div class="row" style="margin-bottom:14px"><h2>Launch order</h2><span class="sub">'+seq.entries.length+' active</span></div>'+seq.entries.map(e=>'<div class="listrow"><div class="row"><div class="flex">'+badge(e.team)+portrait(room.players[e.id])+'<b>'+esc(room.players[e.id].name)+'</b><small>'+formatMarch(e.marchMs)+' march</small></div><b class="stage" id="l-'+e.id+'">'+(e.defender?'Garrison':'Launch '+rel(seq,e.launchAt))+'</b></div><div class="progress"><i id="bar-'+e.id+'" style="width:'+(live?'0':'100')+'%;--sc:'+color(e.team)+'"></i></div></div>').join('')+roster.filter(p=>p.role==='backup'||!p.marchMs).map(p=>'<p class="muted">'+esc(p.name)+' · '+(p.role==='backup'?'Backup':'Missing march time')+'</p>').join('') 
+ if(coordinator&&live)all('#list .listrow').forEach((row,i)=>{
+  row.tabIndex=0;row.setAttribute('role','button');row.onclick=()=>rallyPopup(seq.entries[i].id);
+  row.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();row.click()}}
+ })
 }
 function showTab(t){
  if(t!=='castle')grounds.stop();tab=t;$('session').dataset.tab=t;$('layout').hidden=t==='list';$('terrain').hidden=$('side').hidden=t!=='castle';$('list').hidden=t!=='list';$('timeline').hidden=t==='list';
@@ -1208,7 +1265,7 @@ function status(b,large=false){
 function ink(el,text,col){if(el){if(el.textContent!==text)el.textContent=text;el.style.setProperty('--sc',col)}}
 function tick(){
  if(!visible||!seq)return;
- if(!local&&!clockReady){if(simple){tickSimple(now());syncEnemies(now())}return}
+ if(!local&&!clockReady){syncAdjustments(now());if(simple){tickSimple(now());syncEnemies(now())}return}
  const t=now(),s=seq;
  if(live&&$('now'))$('now').style.left=Math.min(100,Math.max(0,(t-s.startedAt)*100/Number($('now').dataset.span)))+'%';
  if(performance.now()-lastUpdate<90&&lastUpdate)return;
@@ -1874,9 +1931,7 @@ function simpleGroups(){
    row.classList.add('runner');
    row.innerHTML='<span class="rank">'+portrait(p)+'<span class="rankFallback">'+(++rank)+'</span></span>'+
     '<button class="enemyName" title="'+name+' · '+march+' '+timeLabel(p)+'"><bdi class="rname">'+name+'</bdi><span class="enemyStatus runStatus"><b></b><small></small></span></button>'+
-    (coordinator?'<div class="personalAdjust"><button data-op="start">▶ 5:00</button>'+
-     [-10,-1,1,10].map(n=>'<button data-op="'+n+'" aria-label="'+name+' '+(n>0?'+':'')+n+'s">'+(n>0?'+':'−')+Math.abs(n)+'s</button>').join('')+
-     '<button data-op="reset">↻ '+labels[12]+'</button></div>':'')+
+    (coordinator?'<div class="enemyQuick"><button data-op="start">▶ 5:00</button><button data-op="reset">↻ '+labels[12]+'</button></div>':'')+
     '<strong class="enemyTime rclock" dir="ltr"></strong><span class="runTrack" role="progressbar" aria-label="'+name+'"><i></i></span>';
   }
  }
@@ -1888,13 +1943,13 @@ function drawSimple(){
  runners=entries.map((e,i)=>{
   const row=document.createElement('article'),selected=e.id===mine;
   row.className='runner';row.dataset.id=e.id;row.setAttribute('aria-pressed',String(selected));
-  row.innerHTML='<button class="pinLeader" aria-label="'+esc(room.players[e.id].name)+'" aria-pressed="'+selected+'"></button><span class="rank">'+portrait(room.players[e.id])+'<span class="rankFallback">'+(selected?'★':i+1)+'</span></span><div style="min-width:0"><bdi class="rname">'+esc(room.players[e.id].name)+'</bdi>'+deltaLabel(e)+'<span class="launchWord" dir="auto">'+labels[11]+'</span><span class="runStatus" dir="auto"></span></div>'+playerButtons(e)+'<span class="rclock"  dir="ltr"></span><span class="runTrack" role="progressbar"><i></i></span>';
-  row.querySelector('.pinLeader').onclick=()=>{chooseMe(selected?'':e.id);window.scrollTo(0,0)};
+  row.innerHTML='<button class="pinLeader" aria-label="'+esc(room.players[e.id].name)+'" aria-pressed="'+selected+'"></button><span class="rank">'+portrait(room.players[e.id])+'<span class="rankFallback">'+(selected?'★':i+1)+'</span></span><div style="min-width:0"><bdi class="rname">'+esc(room.players[e.id].name)+'</bdi>'+deltaLabel(e)+'<span class="launchWord" dir="auto">'+labels[11]+'</span><span class="runStatus" dir="auto"></span></div><span class="rclock"  dir="ltr"></span><span class="runTrack" role="progressbar"><i></i></span>';
+  row.querySelector('.pinLeader').onclick=()=>{if(coordinator)return rallyPopup(e.id);chooseMe(selected?'':e.id);window.scrollTo(0,0)};
   return {e,row,clock:row.querySelector('.rclock'),selected,track:row.lastElementChild,status:row.querySelector('.runStatus')}
  });
  simpleGroups();
  $('simpleTitle').textContent=labels[1];
- $('simpleHint').textContent=!runners.length?labels[18]:runners.some(o=>o.selected)?'★ '+room.players[mine].name:'☆ '+labels[8];
+ $('simpleHint').textContent=!runners.length?labels[18]:coordinator&&language==='en'?'Tap a player for rally controls':runners.some(o=>o.selected)?'★ '+room.players[mine].name:'☆ '+labels[8];
  const blocked=problems(room,seq).blocking;
  $('simpleBlock').textContent=coordinator&&!live?blocked.join(' '):'';
  const action=$('simpleAction');action.hidden=!coordinator;action.disabled=!live&&!!blocked.length;

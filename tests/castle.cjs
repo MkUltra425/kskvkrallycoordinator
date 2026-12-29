@@ -102,13 +102,16 @@ await offset(5);await tick(0);await click(c,'#quickOptions summary');
 await click(c,'#quickEnemy');await c.waitForSelector('#rankList:enabled');assert.equal(await c.inputValue('#rankKing'),'1920');await c.selectOption('#rankList','222');await c.waitForSelector('#ksphoto img');assert.equal(await c.inputValue('#ename'),'Red Keep');await c.fill('#emarch','0:36');await click(c,'#estart');await click(c,'#esave');await tick(0);
 await l.waitForSelector('.enemyRow img');assert(!JSON.stringify(data).includes(fakeKey));assert.equal(await l.innerText('#quickEnemies .enemyTime'),'5:00');
 assert.equal(await l.locator('[data-op],[data-nudge],.enemyActions').count(),0);
-assert.equal(await c.locator('#quickEnemies [data-op]:visible').count(),4);
+assert.equal(await c.locator('#quickEnemies [data-op]:visible').count(),0);
 for(const page of [c,l]){
  const enemy=await page.locator('#quickEnemies').boundingBox();
  const teams=await page.locator('#runners').boundingBox();
  assert(enemy.y>=teams.y+teams.height && enemy.x===teams.x && enemy.width===teams.width);
 }
-await click(c,'#quickEnemies [data-op="-10"]');await tick(0);
+async function adjustEnemy(n,selector='.enemyName'){
+ await click(c,selector);await click(c,'#enemyNudges [data-op="'+n+'"]');await click(c,'#popDone')
+}
+await adjustEnemy(-10);await tick(0);
 assert.equal(await l.innerText('#quickEnemies .enemyTime'),'4:50');
 await click(c,'#simpleAction');await tick(0);
 assert.deepEqual(await c.locator('#runners .rclock').allTextContents(),['0:10','0:15','0:18','0:20']);
@@ -124,7 +127,13 @@ assert.equal(await l.innerText('.runner[data-state=done] .rname'),'John');
 await l.screenshot({path:'shots/countdown-phone.png',fullPage:true});
 await tick(22000);assert.equal(await c.locator('[data-step=fill]').count(),4);
 const mkId=Object.keys(data.players).find(k=>data.players[k].name==='MkUltra');
-const nudge=(n,view='#runners')=>click(c,view+' [data-leader="'+mkId+'"] [data-nudge="'+n+'"]');
+const nudge=async(n,view='#runners')=>{
+ await click(c,view+' [data-id="'+mkId+'"]');await click(c,'#modal [data-nudge="'+n+'"]');await click(c,'#popDone')
+};
+assert.equal(await c.locator('#runners [data-nudge]').count(),0);
+await click(c,'#runners [data-id="'+mkId+'"]');
+assert(await c.isDisabled('#capture'));
+await c.locator('#modal').screenshot({path:'shots/rally-popup.png'});await click(c,'#popDone');
 assert.equal(await l.locator('.personalAdjust').count(),0);
 await nudge(10);await nudge(-1);await tick(22000);
 assert.deepEqual(await c.locator('#runners .rclock').allTextContents(),['4:48','5:02','4:56','4:58']);
@@ -160,7 +169,7 @@ await tick(348000);assert.equal(await l.locator('[data-step=arrived]').count(),3
 await tick(351000);
 assert.equal(await c.locator('[data-clear]').count(),3);
 assert.equal(await l.locator('[data-clear]').count(),0);
-await click(c,'[data-clear="'+mkId+'"]');await tick(351000);
+await click(c,'#runners [data-id="'+mkId+'"]');assert(await c.isEnabled('#capture'));await click(c,'#capture');await tick(351000);
 const clocks=()=>c.locator('#runners .rclock').allTextContents();
 const phases=()=>c.locator('#runners .runStatus').allTextContents();
 assert.deepEqual(await clocks(),['0:35','0:02','0:27','0:02']);
@@ -179,7 +188,7 @@ await c.screenshot({path:'shots/team-b-hold.png',fullPage:true});
 await tick(386000);
 assert.deepEqual(await phases(),['Home','Home','Home','In Castle']);
 await click(c,'#simpleAction');await tick(0);
-await click(c,'.enemyName');await click(c,'#eremove');await click(c,'#eremove');await l.waitForSelector('.enemyRow',{state:'detached'});
+await click(c,'.enemyName');if(await c.isVisible('#popEdit'))await click(c,'#popEdit');await click(c,'#eremove');await click(c,'#eremove');await l.waitForSelector('.enemyRow',{state:'detached'});
 await click(c,'#viewMode');await click(c,'button[data-tab="castle"]');await click(l,'#viewMode');await c.waitForSelector('#field');
 await l.evaluate(()=>window.buzz=false);
 const lineup=[['John',38,'A','8,3'],['MkUltra',33,'A','7,3'],['Brian',30,'A','6,3'],['TheKing',33,'B','10,6']];
@@ -208,25 +217,25 @@ await click(c,'[data-op=start]');await tick(0);
 await click(c,'#addEnemy');await c.fill('#ename','Other enemy');await c.fill('#emarch','0:29');
 await c.selectOption('#etile','2,8');await click(c,'#estart');await click(c,'#esave');await tick(0);
 assert.equal(await l.locator('.enemyRow').count(),2);
-await click(c,'.enemyRow:has-text("Other enemy") [data-op="10"]');await tick(0);
+await adjustEnemy(10,'.enemyRow:has-text("Other enemy") .enemyName');await tick(0);
 assert.equal(await l.innerText('.enemyRow:has-text("Other enemy") .enemyTime'),'5:10');
-await click(c,'.enemyRow:has-text("Other enemy") .enemyName');await click(c,'#eremove');await click(c,'#eremove');
+await click(c,'.enemyRow:has-text("Other enemy") .enemyName');if(await c.isVisible('#popEdit'))await click(c,'#popEdit');await click(c,'#eremove');await click(c,'#eremove');
 await l.waitForSelector('.enemyRow:has-text("Other enemy")',{state:'detached'});
 assert.equal(await l.innerText('.enemyTime'),'5:00');
-await tick(42000);await click(c,'[data-op="-10"]');await tick(42000);
+await tick(42000);await adjustEnemy(-10);await tick(42000);
 assert.equal(await l.innerText('.enemyTime'),'4:08');
-await click(c,'[data-op="1"]');await tick(42000);assert.equal(await l.innerText('.enemyTime'),'4:09');
+await adjustEnemy(1);await tick(42000);assert.equal(await l.innerText('.enemyTime'),'4:09');
 assert.equal(await l.innerText('.enemyStatus small'),'Hit in 4:45');
 assert.equal(await l.innerText('.pin.hostile span'),'4:09');
 await c.evaluate(()=>scrollTo(0,0));await c.screenshot({path:'shots/enemy.png',fullPage:true});
 await size(c,390);await c.waitForTimeout(250);
 assert(await c.evaluate(()=>document.documentElement.scrollWidth<=390));
 await c.locator('#enemyPanel').screenshot({path:'shots/enemy-phone.png'});
-await click(c,'.enemyName');await c.fill('#eremain','0:15');await click(c,'#esave');await tick(42000);
+await click(c,'.enemyName');await click(c,'#popEdit');await c.fill('#eremain','0:15');await click(c,'#esave');await tick(42000);
 assert.equal(await l.innerText('.enemyTime'),'0:15');
 await size(c,1440);await click(c,'#go');await tick(45000);
 const key=data.sequence.key;
-await click(c,'[data-op="-1"]');await tick(45000);assert.equal(await l.innerText('.enemyTime'),'0:11');
+await adjustEnemy(-1);await tick(45000);assert.equal(await l.innerText('.enemyTime'),'0:11');
 assert.equal(data.sequence.key,key);
 await tick(56000);assert.equal(await l.innerText('.enemyStatus b'),'Marching');
 assert.equal(await l.innerText('.enemyTime'),'0:36');
@@ -238,7 +247,7 @@ await click(c,'#gridBtn');await click(c,'[data-tile="4,11"]');
 await click(c,'#eremove');await click(c,'#eremove');await l.waitForSelector('.enemyRow',{state:'detached'});
 await click(c,'[data-tile="3,8"]');await click(c,'#enemyHere');await c.fill('#ename','Second');await c.fill('#emarch','0:22');await click(c,'#estart');await click(c,'#esave');await tick(94000);
 assert.equal(await l.innerText('.enemyTime'),'4:59');
-await click(c,'.enemyName');await click(c,'#eremove');await click(c,'#eremove');await l.waitForSelector('.enemyRow',{state:'detached'});
+await click(c,'.enemyName');if(await c.isVisible('#popEdit'))await click(c,'#popEdit');await click(c,'#eremove');await click(c,'#eremove');await l.waitForSelector('.enemyRow',{state:'detached'});
 await click(c,'#sceneBtn');await tick(0);
 console.log('Enemy tracking, timing corrections, arrival, grid and friendly isolation passed');
 
