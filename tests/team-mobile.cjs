@@ -1,0 +1,27 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+(async()=>{
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+try{
+ const p=await browser.newPage({viewport:{width:390,height:844}});
+ p.setDefaultTimeout(5000);
+ await p.addInitScript(()=>{window.timer=2000000000000;Date.now=()=>window.timer});
+ await p.goto(require('url').pathToFileURL(require('path').resolve('v2/index.html')).href);
+ const click=s=>p.locator(s).first().click();
+ await click('#tryQuick');await click('#quickOptions summary');await click('#moreTeam');
+ await click('#quickAdd');await p.fill('#pname','Test C');await p.fill('#march','0:38');await p.selectOption('#pteam','C');await click('#save');
+ await click('#simpleAction');
+ const advance=async n=>{await p.evaluate(n=>window.timer+=n,n);await p.waitForTimeout(300)};
+ await advance(40000);
+ const c='#runners [data-adjust=C]';
+ await click(c+' [data-seconds="1"]');
+ assert.equal(await p.innerText('[data-squad=C] .rclock'),'4:55');
+ assert.equal(await p.innerText('[data-squad=B] .rclock'),'4:40');
+ assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await advance(292000);await click(c+' [data-seconds="-10"]');
+ await p.waitForSelector(c,{state:'hidden'});
+ assert.equal(await p.innerText('[data-squad=C] .rclock'),'0:38');
+ await click('#simpleAction');await click('#simpleAction');await advance(40000);
+ assert.equal(await p.innerText('[data-squad=C] .rclock'),'4:54');
+ console.log('C mobile correction, first march clamp, isolation and new sequence passed')
+}finally{await browser.close()}
+})()
