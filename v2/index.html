@@ -215,6 +215,18 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 #simpleHint{font-size:14px;color:#b4c4d9;margin:3px 0 18px}
 #runners{display:grid;gap:10px}
 .runner{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:14px;text-align:left;align-items:center;position:relative;isolation:isolate;overflow:hidden;background:#151f30;border:1px solid #2a3b52;border-radius:16px;min-height:104px;padding:14px 22px;width:100%}
+.runner{row-gap:9px!important;--ink:#81baff}
+.runTrack{grid-column:1/-1;height:8px;border-radius:8px;overflow:hidden;background:#34445c;display:block}
+.runTrack i{display:block;height:100%;background:var(--ink);transform-origin:left;transform:scaleX(0)}
+.runStatus{display:block;font-size:14px;font-weight:650;color:var(--ink);margin-top:3px;white-space:normal}
+.runStatus:empty{display:none}
+.runner:is([data-state=warn],[data-state=now]){--ink:#102239}
+.runner:is([data-state=warn],[data-state=now]) .runTrack{background:#101e3238}
+.runner[data-step=fill]{--ink:#c2a4ff}
+.runner[data-step=march]{--ink:#58dacf}
+.runner[data-step=arrived]{--ink:#7fe4ad}
+.runner[data-state=done] .rclock{color:var(--ink)!important;font-size:clamp(28px,7vw,40px)!important}
+.runner[data-state=done] .rname{color:#e1eafa!important}
 .runner .rank{border-radius:50%;height:29px;width:29px;display:grid;place-items:center;border:1px solid #495b74;color:#bbcee7;font-size:14px}
 .runner .rname{min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:clamp(19px,3vw,28px);font-weight:700;line-height:1.15}
 .runner .rclock{font-size:clamp(44px,8vw,68px);font-weight:800;line-height:1;letter-spacing:-.05em;font-variant-numeric:tabular-nums;color:#f5f9ff}
@@ -1440,14 +1452,22 @@ new MutationObserver(()=>{
  $('quickError').textContent=$('error').textContent==='Connecting…'?'…':$('error').textContent;
  for(const id of ['hostQuick','joinQuick','tryQuick','viewMode'])$(id).disabled=$('enter').disabled&&!visible
 }).observe($('error'),{childList:true,subtree:true});
+const progressWords={
+ en:['Rallying','Marching','Arrived'],zh:['集结中','行军中','已抵达'],'zh-Hant':['集結中','行軍中','已抵達'],
+ ko:['집결 중','행군 중','도착'],ja:['集結中','行軍中','到着'],es:['Reuniendo tropas','En marcha','Llegada'],
+ fr:['Rassemblement','En marche','Arrivée'],de:['Sammlung','Auf dem Marsch','Angekommen'],it:['Raduno','In marcia','Arrivo'],
+ pt:['Reunindo tropas','Em marcha','Chegada'],ar:['تجمع القوات','في المسير','تم الوصول'],ru:['Сбор','Поход','Прибытие'],
+ tr:['Toplanıyor','Yürüyüşte','Ulaştı'],id:['Berkumpul','Berbaris','Tiba'],vi:['Tập kết','Hành quân','Đã đến'],
+ th:['รวมพล','เดินทัพ','ถึงแล้ว'],fil:['Nagtitipon','Nagmamartsa','Dumating na']
+};
 function drawSimple(){
  const entries=seq.entries.filter(e=>!e.defender).sort((a,b)=>a.launchAt-b.launchAt);
  runners=entries.map((e,i)=>{
   const row=document.createElement('button'),selected=e.id===mine;
   row.className='runner';row.dataset.id=e.id;row.setAttribute('aria-pressed',String(selected));
-  row.innerHTML='<span class="rank">'+(selected?'★':i+1)+'</span><div style="min-width:0"><bdi class="rname">'+esc(room.players[e.id].name)+'</bdi><span class="launchWord" dir="auto">'+labels[11]+'</span></div><span class="rclock" dir="ltr"></span>';
+  row.innerHTML='<span class="rank">'+(selected?'★':i+1)+'</span><div style="min-width:0"><bdi class="rname">'+esc(room.players[e.id].name)+'</bdi><span class="launchWord" dir="auto">'+labels[11]+'</span><span class="runStatus" dir="auto"></span></div><span class="rclock" dir="ltr"></span><span class="runTrack" role="progressbar"><i></i></span>';
   row.onclick=()=>{chooseMe(selected?'':e.id);window.scrollTo(0,0)};
-  return {e,row,clock:row.lastElementChild,selected}
+  return {e,row,clock:row.querySelector('.rclock'),selected,track:row.lastElementChild,status:row.querySelector('.runStatus')}
  });
  $('runners').replaceChildren(...[...runners].sort((a,b)=>Number(b.selected)-Number(a.selected)).map(o=>o.row));
  $('simpleTitle').textContent=labels[1];
@@ -1469,11 +1489,26 @@ function launchTone(){
 function tickSimple(t){
  const synced=local||connected&&clockReady;
  let done=live;
- for(const {e,row,clock,selected} of runners){
+ for(const {e,row,clock,selected,track,status} of runners){
   const left=e.launchAt-(live?t:seq.startedAt);
   const phase=!synced?'offline':!live?'ready':left>3000?'wait':left>0?'warn':left>-1000?'now':'done';
-  const value=phase==='offline'?'—':phase==='done'?'✓':phase==='now'?'▶ GO!':formatMs(left);
-  if(phase!=='done')done=false;
+  const depart=e.launchAt+seq.fill,hit=lands(seq,e);
+  const step=phase!=='done'?phase:t<depart?'fill':t<hit?'march':'arrived';
+  const [fillLabel,marchLabel,arrivalLabel]=progressWords[language];
+  const caption=step==='fill'?fillLabel:step==='march'?marchLabel:step==='arrived'?arrivalLabel:'';
+  const remaining=step==='fill'?depart-t:step==='march'?hit-t:left;
+  const span=step==='fill'?seq.fill:step==='march'?e.marchMs:e.launchAt-seq.startedAt;
+  const fraction=!live||!synced?0:remaining<=0?1:Math.max(0,1-remaining/Math.max(1,span));
+  if(row.dataset.step!==step){
+   row.dataset.step=step;status.textContent=caption;
+   track.setAttribute('aria-label',room.players[e.id].name+' · '+(caption||labels[1]));
+  }
+  track.firstElementChild.style.transform='scaleX('+fraction+')';
+  const pct=String(Math.floor(fraction*100));
+  if(!synced)track.removeAttribute('aria-valuenow');
+  else if(track.getAttribute('aria-valuenow')!==pct)track.setAttribute('aria-valuenow',pct);
+  const value=phase==='offline'?'—':step==='arrived'?'✓':phase==='now'?'▶ GO!':formatMs(remaining);
+  if(step!=='arrived')done=false;
   if(clock.textContent!==value){clock.textContent=value;clock.classList.toggle('long',value.length>5)}
   if(row.dataset.state!==phase)row.dataset.state=phase;
   if(!selected||!live||!synced)continue;
@@ -1481,7 +1516,7 @@ function tickSimple(t){
   if(phase==='warn'&&alerted!==key){alerted=key;signal()}
   if(phase==='now'&&sounded!==key){sounded=key;launchTone()}
  }
- const badge=!synced?'⚠ '+labels[17]:done?labels[15]:live?'● '+runners.filter(o=>o.row.dataset.state==='done').length+' / '+runners.length:'◷ '+labels[9];
+ const badge=!synced?'⚠ '+labels[17]:done?labels[15]:live?'● '+runners.filter(o=>o.row.dataset.step==='arrived').length+' / '+runners.length:'◷ '+labels[9];
  const message=(local?labels[5]+' · ':'')+badge;
  if(lastShown!==message){
   lastShown=message;$('simpleState').textContent=message;
