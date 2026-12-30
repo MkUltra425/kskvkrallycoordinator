@@ -594,10 +594,29 @@ function newRoom(){
  ])d.players[uid()]={name,marchMs:seconds*1000,team,tile,role:'leader'};
  return d
 }
+// Inspect tags before punctuation removal so a bracketed tag keeps its boundary.
+const allianceTags=new Set('KOR WFP MKP IRG 1RG KNG WHL OUT ELF STC'.split(' '));
+function stripAllianceTags(text){
+ const edge=/[^\p{L}\p{Nd}\p{M}]+$/u;
+ let name=text.replace(edge,'');
+ while(name){
+  const match=/([a-zA-Z0-9]{3})$/.exec(name);
+  if(!match||!/[a-zA-Z]/.test(match[1]))break;
+  const tag=match[1],prefix=name.slice(0,match.index),base=prefix.replace(edge,'');
+  if(!/[\p{L}\p{Nd}]/u.test(base))break;
+  const known=allianceTags.has(tag.toUpperCase());
+  if(prefix===base){
+   // Recover known tags joined to names by older versions. Avoid words like Scout and MYSELF.
+   if(!known||tag!==tag.toUpperCase()||(/^[A-Z]+$/.test(base)&&['OUT','ELF'].includes(tag)))break
+  }else if(!known&&tag!==tag.toUpperCase()&&!/[[(【「『〈《{<]\s*$/u.test(prefix))break;
+  name=base
+ }
+ return name
+}
 // Keep international letters, digits and attached vowel/diacritic marks.
 function cleanUsername(value,limit=32){
- const plain=String(value??'').replace(/[\uFE00-\uFE0F\u20E3\u{E0100}-\u{E01EF}]/gu,'')
-  .normalize('NFKC').replace(/[^\p{L}\p{Nd}\p{Mn}\p{Mc}\s]/gu,'')
+ const normalized=String(value??'').replace(/[\uFE00-\uFE0F\u20E3\u{E0100}-\u{E01EF}]/gu,'').normalize('NFKC');
+ const plain=stripAllianceTags(normalized).replace(/[^\p{L}\p{Nd}\p{Mn}\p{Mc}\s]/gu,'')
   .replace(/(^|\s)[\p{Mn}\p{Mc}]+/gu,'$1').replace(/\s+/gu,' ').trim();
  return Array.from(plain).slice(0,limit).join('').trim()
 }
