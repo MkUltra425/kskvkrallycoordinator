@@ -1158,6 +1158,18 @@ async function localRankings(action,kingdom,rows){
  if(action==='clear')localStorage.removeItem(key);
  else localStorage.setItem(key,JSON.stringify({time:Date.now(),rows}))
 }
+async function lookupFailure(response){
+ const details=await response.json().catch(()=>null);
+ const status=details?.status;
+ if(details?.reason==='upstream'&&Number.isInteger(status)){
+  if(status===401||status===403)return 'Jeabslist denied access ('+status+'). Contact the coordinator.';
+  if(status===402)return 'Jeabslist Premium required.';
+  if(status===404)return 'Player or leaderboard not found.';
+  if(status===429)return 'Jeabslist rate limit reached. Try again later.';
+  return 'Jeabslist unavailable (HTTP '+status+'). Try again later.'
+ }
+ return ({cache:'Lookup cache unavailable.',limit:'Lookup rate limiter unavailable.',request:'Could not connect to Jeabslist.',json:'Jeabslist returned an unreadable response.',format:'Unexpected Jeabslist data.'})[details?.reason]
+}
 function mysticPicker(p,field,name,button){
  const side=name.id==='ename'?'away':'home',king=$('rankKing'),list=$('rankList'),info=$('rankInfo'),refresh=$('rankRefresh');
  const valid=k=>/^[1-9][0-9]{0,5}$/.test(k);
@@ -1246,7 +1258,7 @@ function mysticPicker(p,field,name,button){
    if(pending!==ctrl||!king.isConnected)return;
    if(!response.ok){
     const code=response.status;
-    problem(({503:'Rankings unavailable. Use saved players or enter a name.',404:'Leaderboard unavailable for this kingdom.',429:'Rate limit reached. Try again later.',502:'Cannot reach Jeabslist. Check your connection and retry.',504:'Rankings timed out. Retry or enter an ID.'})[code]||'Leaderboard unavailable. Try an ID or manual name.',false);return
+    problem(await lookupFailure(response)||({503:'Rankings unavailable. Use saved players or enter a name.',404:'Leaderboard unavailable for this kingdom.',429:'Rate limit reached. Try again later.',502:'Cannot reach Jeabslist. Check your connection and retry.',504:'Rankings timed out. Retry or enter an ID.'})[code]||'Leaderboard unavailable. Try an ID or manual name.',false);return
    }
    const json=await response.json(),data=json.data??json;
    if(pending!==ctrl||!king.isConnected)return;
@@ -1312,7 +1324,7 @@ function profileSetup(p,name,save){
    });
    if(request!==ctrl)return;
    if(!res.ok){
-    msg.textContent=({503:'Profile unavailable. Enter the name manually.',404:'Player not found.',429:'Rate limit reached. Try again later.'})[res.status]||'Lookup unavailable. Enter the name manually.';return
+    msg.textContent=await lookupFailure(res)||({503:'Profile unavailable. Enter the name manually.',404:'Player not found.',429:'Rate limit reached. Try again later.'})[res.status]||'Lookup unavailable. Enter the name manually.';return
    }
    const json=await res.json(),v=json.data?.player??json.player??json.data??json;
    if(request!==ctrl||!field.isConnected)return;

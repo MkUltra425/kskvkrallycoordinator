@@ -43,21 +43,25 @@ export default {
   if(!match||url.search)return reply(404);
   const key=env.JEABSLIST_API_KEY?.trim();
   if(!key||!env.LOOKUPS||!env.BUDGET)return reply(503);
+  let stage='cache';
   try{
    const cache=caches.default,cacheKey=new Request(url.href);
    const hit=await cache.match(cacheKey);
    if(hit)return reply(200,await hit.json());
+   stage="limit";
    if(!(await env.LOOKUPS.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'})).success||
       !(await env.BUDGET.limit({key:'all'})).success)return reply(429);
+   stage='request';
    const response=await fetch('https://jeabslist.com/api/v1'+url.pathname,{
-    headers:{Authorization:'Bearer '+key,Accept:'application/json'},
-    redirect:'error',signal:AbortSignal.timeout(9500)
+    headers:{Authorization:'Bearer '+key,Accept:'application/json','User-Agent':'RallyCoordinator/1.0 (Kingshot player lookup)'},
+    redirect:'manual',signal:AbortSignal.timeout(9500)
    });
-   if(!response.ok)return reply([404,429].includes(response.status)?response.status:[401,402,403].includes(response.status)?503:502);
+   if(!response.ok)return reply([404,429].includes(response.status)?response.status:[401,402,403].includes(response.status)?503:502,{reason:'upstream',status:response.status});
+   stage="json";
    const payload=select(await response.json(),match[1],match[2],key);
-   if(!payload||JSON.stringify(payload).includes(key))return reply(502);
+   if(!payload||JSON.stringify(payload).includes(key))return reply(502,{reason:"format"});
    if(!payload.entries||payload.entries.length)ctx.waitUntil(cache.put(cacheKey,Response.json(payload,{headers:{'Cache-Control':'public, max-age=600'}})).catch(()=>{}));
    return reply(200,payload)
-  }catch(err){return reply(err?.name==='TimeoutError'?504:502)}
+  }catch(err){return reply(err?.name==='TimeoutError'?504:502,{reason:stage})}
  }
 }
