@@ -943,13 +943,40 @@ function portrait(p){
  return url?'<img class="portrait" alt="" referrerpolicy="no-referrer" src="'+esc(url)+'" onerror="this.hidden=true">':''
 }
 const mysticCache=new Map(),chosenKingdom={};
+async function localRankings(action,kingdom,rows){
+ const key='rally.mystic.20.'+kingdom;
+ if(macLookup){
+  const response=await fetch(location.pathname+'?rank-cache',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',cache:'no-store',redirect:'error',body:JSON.stringify({action,kingdom,rows})});
+  if(!response.ok)throw Error('Local rankings unavailable');
+  return response.json()
+ }
+ if(action==='read')return JSON.parse(localStorage.getItem(key));
+ if(action==='clear')localStorage.removeItem(key);
+ else localStorage.setItem(key,JSON.stringify({time:Date.now(),rows}))
+}
 function mysticPicker(p,field,name,key,access,button){
  const side=name.id==='ename'?'away':'home',king=$('rankKing'),list=$('rankList'),info=$('rankInfo'),refresh=$('rankRefresh');
  const valid=k=>/^[1-9][0-9]{0,5}$/.test(k);
  const previous=Object.values((side==='away'?room.enemies:room.players)||{}).find(x=>valid(x.sourceKingdom));
  king.value=p?.sourceKingdom||chosenKingdom[side]||previous?.sourceKingdom||(side==='away'?'1920':'1884');
  let pending,delay,selected=p?.sourceKingdom||'',rows=[];
- function stop(){clearTimeout(delay);pending?.abort();pending=null}
+ function stop(){generation++;clearTimeout(delay);pending?.abort();pending=null}
+ let generation=0,fromSaved=false;
+ const saved=$('rankSaved'),clear=$('rankClear');
+ function stamp(item){
+  saved.textContent=item?(item.temporary?'Session only · storage unavailable':'Saved on this device · '+new Date(item.time).toLocaleString()):'';
+  clear.hidden=!item
+ }
+ clear.onclick=async()=>{
+  const k=king.value.trim();if(!valid(k))return;
+  if(!confirm('Delete saved K'+k+' rankings from this device?'))return;
+  stop();mysticCache.delete(k);const version=generation;
+  try{
+   await localRankings('clear',k);
+   if(version!==generation)return;
+   stamp(null);expand(false);show([]);open.textContent='Load rankings';open.dataset.needsKey='no';info.textContent='Saved rankings removed.'
+  }catch{if(version===generation)info.textContent='Could not clear saved rankings.'}
+ };
  const open=$('rankOpen'),panel=$('rankPanel');
  function expand(on){
   panel.hidden=!on;open.setAttribute('aria-expanded',String(on));
@@ -980,7 +1007,7 @@ function mysticPicker(p,field,name,key,access,button){
   info.textContent=rows.length?'K'+king.value+'  ·  '+rows.length+' of 20 ranked players':'No ranked players returned. Try another kingdom or enter an ID.'
  }
  function problem(message,needsKey=false){
-  expand(false);info.textContent=message+(rows.length?' Showing saved K'+king.value.trim()+' rankings.':'');
+  if(rows.length)fromSaved=true;expand(false);info.textContent=message+(rows.length?' Showing saved K'+king.value.trim()+' rankings.':'');
   open.dataset.needsKey=needsKey?'yes':'no';open.textContent=needsKey?'Enter API key':'Retry rankings';
   if(needsKey)access.open=true
  }
@@ -989,9 +1016,23 @@ function mysticPicker(p,field,name,key,access,button){
   const k=king.value.trim(),token=key.value.trim()||lookupKey;
   open.dataset.needsKey='no';open.textContent='Choose a player…';
   if(!valid(k)){show([]);problem('Enter a kingdom number.');return}
-  const cached=mysticCache.get(k);
+  const version=generation;
+  let cached=mysticCache.get(k);
+  if(!cached){
+   info.textContent='Checking saved rankings…';
+   try{
+    const item=await localRankings('read',k);
+    if(version!==generation||!king.isConnected)return;
+    if(item&&Number.isFinite(item.time)&&Array.isArray(item.rows)&&item.rows.length&&item.rows.length<=20&&item.rows.every(r=>r&&typeof r.name==='string'&&/^[1-9][0-9]{0,14}$/.test(r.id)&&Number.isInteger(r.rank)&&r.rank>0&&r.rank<=20)){
+     cached=item;mysticCache.set(k,item)
+    }
+   }catch{}
+   if(version!==generation||!king.isConnected)return
+  }
+  stamp(cached);fromSaved=!!cached;
   show(cached?.rows||[]);
   if(!force&&cached&&Date.now()-cached.time<600000)return;
+  if(cached&&!force&&!macLookup&&!token){info.textContent='Using saved K'+k+' rankings. Enter a key to refresh.';return}
   if(!macLookup&&!token){problem('Enter a Jeabslist key below and press Refresh.',true);return}
   info.textContent=(rows.length?'Refreshing':'Loading')+' K'+k+'…';
   const ctrl=pending=new AbortController(),timer=setTimeout(()=>ctrl.abort(),macLookup?23000:12000);
@@ -1018,7 +1059,11 @@ function mysticPicker(p,field,name,key,access,button){
    }
    const entries=[...sorted.values()].sort((a,b)=>a.rank-b.rank);
    if(!entries.length){problem("No ranked players returned. Check the kingdom or try again.");return}
-   mysticCache.set(k,{time:Date.now(),rows:entries});
+   const item={time:Date.now(),rows:entries};
+   mysticCache.set(k,item);fromSaved=false;
+   localRankings('save',k,entries).catch(()=>{item.temporary=true}).finally(()=>{
+    if(generation===version&&mysticCache.get(k)===item)stamp(item)
+   });
    if(key.value.trim()===token&&token){lookupKey=token;key.value='';key.placeholder='Key in use';access.open=false}
    chosenKingdom[side]=k;show(entries)
   }catch{if(pending===ctrl)problem(ctrl.signal.aborted?'Rankings timed out. Retry or enter an ID.':'Cannot load rankings. Try Refresh, manual entry or the Mac app.')}
@@ -1030,24 +1075,26 @@ function mysticPicker(p,field,name,key,access,button){
   expand(panel.hidden);
   if(!pending&&!rows.length)load(true)
  };
- king.oninput=()=>{stop();expand(false);show([]);open.dataset.needsKey='no';open.textContent='Choose a player…';info.textContent='';delay=setTimeout(load,450)};
+ king.oninput=()=>{stop();stamp(null);expand(false);show([]);open.dataset.needsKey='no';open.textContent='Choose a player…';info.textContent='';delay=setTimeout(load,450)};
  king.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();load(true)}};
  refresh.onclick=()=>load(true);
  field.addEventListener('input',()=>{list.value='';selected=''});
  list.onchange=()=>{
   const row=rows.find(r=>r.id===list.value);if(!row)return;
   expand(false);field.value=row.id;field.oninput();selected=king.value.trim();chosenKingdom[side]=selected;
-  name.value=row.name.slice(0,32);button.click()
+  name.value=row.name.slice(0,32);
+  if(fromSaved){$('ksmsg').textContent='Saved player selected. Look up to refresh the profile.'}
+  else button.click()
  };
  key.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(field.value)button.click();else load(true)}};
- $('ksforget').addEventListener('click',()=>{stop();mysticCache.clear();expand(false);show([]);open.dataset.needsKey='no';open.textContent='Choose a player…';info.textContent='Typed key cleared.'});
+ $('ksforget').addEventListener('click',()=>{stop();fromSaved=true;info.textContent='Typed key cleared.'});
  $('modal').addEventListener('close',()=>{if(!$('modal').open||!king.isConnected)stop()},{once:true});
  load();
  return ()=>selected
 }
 
 function profileFields(p){
- return '<div class="profileBox"><div class="rankHeader"><b>Mystic Trials · Top 20</b><button type="button" id="rankRefresh">↻ Refresh</button></div><div class="rankFields"><label>Kingdom<input id="rankKing" inputmode="numeric" maxlength="6" autocomplete="off"></label><div><label for="rankList">Ranked player</label><button type="button" id="rankOpen" aria-expanded="false" aria-controls="rankPanel">Choose a player…</button><select id="rankList" hidden disabled></select></div></div><div id="rankPanel" hidden></div><small id="rankInfo" role="status"></small><label for="ksid">Kingshot player ID <small>Optional</small></label><div class="profileLine"><input id="ksid" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Player ID" value="'+esc(p?.kingshotId)+'"><button type="button" id="ksfetch">Look up</button></div>'+
+ return '<div class="profileBox"><div class="rankHeader"><b>Mystic Trials · Top 20</b><button type="button" id="rankRefresh">↻ Refresh</button></div><div class="rankFields"><label>Kingdom<input id="rankKing" inputmode="numeric" maxlength="6" autocomplete="off"></label><div><label for="rankList">Ranked player</label><button type="button" id="rankOpen" aria-expanded="false" aria-controls="rankPanel">Choose a player…</button><select id="rankList" hidden disabled></select></div></div><div id="rankPanel" hidden></div><small id="rankInfo" role="status"></small><div class="rankHeader"><small id="rankSaved"></small><button type="button" id="rankClear" hidden>Clear saved</button></div><label for="ksid">Kingshot player ID <small>Optional</small></label><div class="profileLine"><input id="ksid" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Player ID" value="'+esc(p?.kingshotId)+'"><button type="button" id="ksfetch">Look up</button></div>'+
  '<details id="ksaccess"><summary>Jeabslist API key'+(macLookup?' · Mac Keychain':'')+'</summary><input type="password" id="kskey" placeholder="Session key" aria-label="Jeabslist API key" autocomplete="off"><small>'+(macLookup?'Uses your saved Pull Power key when available. ':'')+'A typed key stays in memory until reload.</small> <button type="button" id="ksforget">Clear typed key</button></details>'+
  '<div class="profileLine"><span id="ksphoto">'+portrait(p)+'</span><small role="status" id="ksmsg"></small></div></div>'
 }

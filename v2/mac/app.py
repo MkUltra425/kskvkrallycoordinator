@@ -28,6 +28,42 @@ def fetch_data(path,key):
         return (int(status) if status in (b'401',b'402',b'403',b'404',b'429') else 502),b'{}'
     return 200,body
 
+RANK_DIR = Path.home() / 'Library/Application Support/Rally Coordinator/Mystic Trials'
+
+def ranking_store(q):
+    kingdom=q.get('kingdom')
+    if not isinstance(kingdom,str) or not re.fullmatch('[1-9][0-9]{0,5}',kingdom):
+        return 400,b'{}'
+    dest=RANK_DIR/(kingdom+'.json')
+    if q.get('action')=='read':
+        try:
+            return 200,dest.read_bytes()
+        except FileNotFoundError:
+            return 200,b'null'
+    if q.get('action')=='clear':
+        dest.unlink(missing_ok=True)
+        return 200,b'{}'
+    rows=q.get('rows')
+    if q.get('action')!='save' or not isinstance(rows,list) or not 1<=len(rows)<=20:
+        return 400,b'{}'
+    clean=[]
+    for item in rows:
+        if not isinstance(item,dict):return 400,b'{}'
+        rank,name,fid=item.get('rank'),item.get('name'),item.get('id')
+        if (type(rank)!=int or not 1<=rank<=20 or not isinstance(name,str)
+                or not 1<=len(name)<=120 or not isinstance(fid,str)
+                or not re.fullmatch('[1-9][0-9]{0,14}',fid)):
+            return 400,b'{}'
+        clean.append(dict(rank=rank,name=name,id=fid))
+    RANK_DIR.mkdir(parents=True,exist_ok=True,mode=0o700)
+    tmp=dest.with_suffix('.'+secrets.token_hex(10)+'.tmp')
+    try:
+        tmp.write_text(json.dumps(dict(time=int(time.time()*1000),rows=clean)),encoding='utf8')
+        tmp.replace(dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return 200,b'{}'
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def send(self,status,body=b'{}',kind='application/json'):
@@ -54,11 +90,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403)
         try:
             n=int(self.headers.get('Content-Length','0'))
-            if not 0<n<=128:return self.send(400)
+            storage=self.path==route+'?rank-cache'
+            if not 0<n<=(20000 if storage else 128):return self.send(400)
             q=json.loads(self.rfile.read(n))
             last_activity=time.monotonic()
             if q=={}:return self.send(200)
             if not isinstance(q,dict): return self.send(400)
+            if storage:return self.send(*ranking_store(q))
             if isinstance(q.get('kingdom'),str) and re.fullmatch('[1-9][0-9]{0,5}',q['kingdom']):
                 path='kingdoms/'+q['kingdom']+'/leaderboards/20'
             elif isinstance(q.get('id'),str) and re.fullmatch('[0-9]{1,15}',q['id']):
