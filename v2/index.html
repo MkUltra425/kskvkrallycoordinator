@@ -297,6 +297,7 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 }
 .profileBox{padding:12px;border:1px solid #354664;border-radius:12px;background:#111b2c}.profileLine{display:flex;gap:9px;align-items:center}.profileLine input{min-width:0;flex:1}.profileLine button{white-space:nowrap}.profileBox summary{cursor:pointer;color:#a7c9ff;margin-top:9px;font-size:13px}.profileBox small{overflow-wrap:anywhere}.profileBox #ksforget{min-height:28px;font-size:12px;padding:4px 8px}.portrait{width:28px;height:28px;object-fit:cover;border-radius:50%;vertical-align:middle;margin-right:6px;flex:none}.rank .portrait{margin:0;width:100%;height:100%}.rank:has(img:not([hidden])) .rankFallback{display:none}.rank:has(img:not([hidden])){display:block;position:relative}.runner[aria-pressed=true] .rank:has(img:not([hidden])):after{content:'★';color:#ffda71;position:absolute;right:-4px;bottom:-5px;text-shadow:0 1px 3px black;font-size:16px}#ksphoto .portrait{width:40px;height:40px;margin-top:6px}.whoRow .portrait{width:22px;height:22px;margin:0}
 @media(max-width:560px){#session[data-tab=castle] .strip{grid-template-columns:1fr}}
+#rankOpen{text-align:left;width:100%;background:#0d1420;font-size:15px;font-weight:500;padding:10px 12px;min-height:44px}#rankOpen:after{content:'⌄';float:right;color:#91b0d8}#rankOpen[aria-expanded=true]:after{content:'⌃'}#rankPanel{max-height:192px;overflow:auto;background:#0d1420;border:1px solid #354664;border-radius:9px;margin-top:6px;padding:5px}#rankPanel button{text-align:left;display:block;width:100%;border:none;border-radius:5px;background:transparent;padding:9px;font-size:14px;overflow-wrap:anywhere}#rankPanel button:hover,#rankPanel button:focus-visible{background:#233e64}#rankPanel small{display:block;padding:8px;color:#b4d3ff}
 .rankHeader{display:flex;align-items:center;justify-content:space-between;gap:4px;color:#b4d3ff;font-size:15px}.rankFields{display:grid;grid-template-columns:83px minmax(0,1fr);gap:9px;margin-top:7px}.rankFields>*{min-width:0}.rankFields select{width:100%;text-overflow:ellipsis}.rankHeader button{font-size:13px;padding:5px 8px;min-height:32px}#rankInfo{display:block;margin:6px 0 10px;padding-bottom:8px;border-bottom:1px solid #354664}.personalAdjust{display:grid;grid-template-columns:repeat(4,49px);gap:4px;position:relative;z-index:2}
 .personalAdjust button{min-height:34px;font-size:14px;padding:2px 0;border-radius:7px;background:#202f45;border:1px solid #40546e;touch-action:manipulation;font-variant-numeric:tabular-nums}
 .personalAdjust button:hover{background:#344a68}.personalAdjust button:active{background:#476992}
@@ -949,24 +950,52 @@ function mysticPicker(p,field,name,key,access,button){
  king.value=p?.sourceKingdom||chosenKingdom[side]||previous?.sourceKingdom||(side==='away'?'1920':'1884');
  let pending,delay,selected=p?.sourceKingdom||'',rows=[];
  function stop(){clearTimeout(delay);pending?.abort();pending=null}
+ const open=$('rankOpen'),panel=$('rankPanel');
+ function expand(on){
+  panel.hidden=!on;open.setAttribute('aria-expanded',String(on));
+  list.hidden=on||!rows.length;open.hidden=!list.hidden;
+  if(rows.length)open.textContent='Choose a player…';
+  if(on){
+   const hint=document.createElement('small');
+   hint.textContent=macLookup?'Waiting for rankings. Approve Mac Keychain access if prompted, or enter a key below.':'Waiting for rankings…';
+   panel.replaceChildren(hint)
+  }
+ }
  function show(data){
   rows=data;
   list.replaceChildren(new Option('Choose a player…',''));
   for(const row of rows)list.add(new Option('#'+row.rank+'  ·  '+row.name,row.id));
   list.value=rows.some(r=>r.id===field.value)?field.value:'';
-  list.disabled=!rows.length;
+  list.disabled=!rows.length;list.hidden=!panel.hidden||list.disabled;
+  open.hidden=!list.hidden;
+  if(rows.length&&!panel.hidden){
+   panel.replaceChildren();
+   for(const row of rows){
+    const item=document.createElement('button');item.type='button';
+    item.textContent='#'+row.rank+'  ·  '+row.name;
+    item.onclick=()=>{list.value=row.id;list.onchange();list.focus()};
+    panel.append(item)
+   }
+  }
   info.textContent=rows.length?'K'+king.value+'  ·  '+rows.length+' of 20 ranked players':'No ranked players returned. Try another kingdom or enter an ID.'
+ }
+ function problem(message,needsKey=false){
+  expand(false);info.textContent=message+(rows.length?' Showing saved K'+king.value.trim()+' rankings.':'');
+  open.dataset.needsKey=needsKey?'yes':'no';open.textContent=needsKey?'Enter API key':'Retry rankings';
+  if(needsKey)access.open=true
  }
  async function load(force=false){
   stop();
   const k=king.value.trim(),token=key.value.trim()||lookupKey;
-  list.replaceChildren(new Option('Choose a player…',''));list.disabled=true;
-  if(!valid(k)){info.textContent='Enter a kingdom number.';return}
+  open.dataset.needsKey='no';open.textContent='Choose a player…';
+  if(!valid(k)){show([]);problem('Enter a kingdom number.');return}
   const cached=mysticCache.get(k);
-  if(!force&&cached&&Date.now()-cached.time<600000){show(cached.rows);return}
-  if(!macLookup&&!token){info.textContent='Enter a Jeabslist key below and press Refresh.';return}
-  info.textContent='Loading K'+k+'…';
-  const ctrl=pending=new AbortController(),timer=setTimeout(()=>ctrl.abort(),20000);
+  show(cached?.rows||[]);
+  if(!force&&cached&&Date.now()-cached.time<600000)return;
+  if(!macLookup&&!token){problem('Enter a Jeabslist key below and press Refresh.',true);return}
+  info.textContent=(rows.length?'Refreshing':'Loading')+' K'+k+'…';
+  const ctrl=pending=new AbortController(),timer=setTimeout(()=>ctrl.abort(),macLookup?23000:12000);
+  const slow=setTimeout(()=>{if(pending===ctrl&&king.isConnected)info.textContent=macLookup?'Still waiting. Check for a Mac Keychain prompt or enter your key below.':'Still waiting for Jeabslist…'},3000);
   try{
    const response=await fetch(macLookup?location.pathname:'https://jeabslist.com/api/v1/kingdoms/'+k+'/leaderboards/20',{
     ...(macLookup?{method:'POST',body:JSON.stringify({kingdom:k})}:{}),
@@ -975,10 +1004,10 @@ function mysticPicker(p,field,name,key,access,button){
    });
    if(pending!==ctrl||!king.isConnected)return;
    if(!response.ok){
-    if(response.status===401||response.status===403)access.open=true;
-    info.textContent=({401:'Enter your Jeabslist API key and refresh.',402:'Jeabslist Premium required.',403:'Check leaderboard access.',404:'Leaderboard unavailable for this kingdom.',429:'Rate limit reached. Try again later.'})[response.status]||'Leaderboard unavailable. Try an ID or manual name.';return
+    const code=response.status;
+    problem(({401:'Enter your Jeabslist API key and refresh.',402:'Jeabslist Premium required.',403:'Check leaderboard access.',404:'Leaderboard unavailable for this kingdom.',429:'Rate limit reached. Try again later.',502:'Cannot reach Jeabslist. Check your connection and retry.',504:'Rankings timed out. Retry or enter an ID.'})[code]||'Leaderboard unavailable. Try an ID or manual name.',code===401||code===403);return
    }
-   const data=await response.json();
+   const json=await response.json(),data=json.data??json;
    if(pending!==ctrl||!king.isConnected)return;
    if(String(data.kingdom_id??k)!==k||String(data.board_type??20)!=='20'||!Array.isArray(data.entries))throw Error();
    const sorted=new Map(),seen=new Set();
@@ -988,30 +1017,37 @@ function mysticPicker(p,field,name,key,access,button){
     seen.add(id);sorted.set(rank,{rank,id,name:String(entry.name||id).slice(0,120)})
    }
    const entries=[...sorted.values()].sort((a,b)=>a.rank-b.rank);
+   if(!entries.length){problem("No ranked players returned. Check the kingdom or try again.");return}
    mysticCache.set(k,{time:Date.now(),rows:entries});
    if(key.value.trim()===token&&token){lookupKey=token;key.value='';key.placeholder='Key in use';access.open=false}
    chosenKingdom[side]=k;show(entries)
-  }catch{if(pending===ctrl)info.textContent='Cannot load rankings. Try Refresh, manual entry or the Mac app.'}
-  finally{clearTimeout(timer);if(pending===ctrl)pending=null}
+  }catch{if(pending===ctrl)problem(ctrl.signal.aborted?'Rankings timed out. Retry or enter an ID.':'Cannot load rankings. Try Refresh, manual entry or the Mac app.')}
+  finally{clearTimeout(timer);clearTimeout(slow);if(pending===ctrl)pending=null}
  }
- king.oninput=()=>{stop();list.disabled=true;list.replaceChildren();info.textContent='';delay=setTimeout(load,450)};
+ open.onclick=()=>{
+  if(!valid(king.value.trim())){king.focus();return}
+  if(!pending&&open.dataset.needsKey==='yes'&&!key.value.trim()){access.open=true;key.focus();return}
+  expand(panel.hidden);
+  if(!pending&&!rows.length)load(true)
+ };
+ king.oninput=()=>{stop();expand(false);show([]);open.dataset.needsKey='no';open.textContent='Choose a player…';info.textContent='';delay=setTimeout(load,450)};
  king.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();load(true)}};
  refresh.onclick=()=>load(true);
  field.addEventListener('input',()=>{list.value='';selected=''});
  list.onchange=()=>{
   const row=rows.find(r=>r.id===list.value);if(!row)return;
-  field.value=row.id;field.oninput();selected=king.value.trim();chosenKingdom[side]=selected;
+  expand(false);field.value=row.id;field.oninput();selected=king.value.trim();chosenKingdom[side]=selected;
   name.value=row.name.slice(0,32);button.click()
  };
  key.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(field.value)button.click();else load(true)}};
- $('ksforget').addEventListener('click',()=>{stop();mysticCache.clear();list.replaceChildren();list.disabled=true;info.textContent=''});
- $('modal').addEventListener('close',stop,{once:true});
+ $('ksforget').addEventListener('click',()=>{stop();mysticCache.clear();expand(false);show([]);open.dataset.needsKey='no';open.textContent='Choose a player…';info.textContent='Typed key cleared.'});
+ $('modal').addEventListener('close',()=>{if(!$('modal').open||!king.isConnected)stop()},{once:true});
  load();
  return ()=>selected
 }
 
 function profileFields(p){
- return '<div class="profileBox"><div class="rankHeader"><b>Mystic Trials · Top 20</b><button type="button" id="rankRefresh">↻ Refresh</button></div><div class="rankFields"><label>Kingdom<input id="rankKing" inputmode="numeric" maxlength="6" autocomplete="off"></label><label>Ranked player<select id="rankList" disabled></select></label></div><small id="rankInfo" role="status"></small><label for="ksid">Kingshot player ID <small>Optional</small></label><div class="profileLine"><input id="ksid" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Player ID" value="'+esc(p?.kingshotId)+'"><button type="button" id="ksfetch">Look up</button></div>'+
+ return '<div class="profileBox"><div class="rankHeader"><b>Mystic Trials · Top 20</b><button type="button" id="rankRefresh">↻ Refresh</button></div><div class="rankFields"><label>Kingdom<input id="rankKing" inputmode="numeric" maxlength="6" autocomplete="off"></label><div><label for="rankList">Ranked player</label><button type="button" id="rankOpen" aria-expanded="false" aria-controls="rankPanel">Choose a player…</button><select id="rankList" hidden disabled></select></div></div><div id="rankPanel" hidden></div><small id="rankInfo" role="status"></small><label for="ksid">Kingshot player ID <small>Optional</small></label><div class="profileLine"><input id="ksid" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Player ID" value="'+esc(p?.kingshotId)+'"><button type="button" id="ksfetch">Look up</button></div>'+
  '<details id="ksaccess"><summary>Jeabslist API key'+(macLookup?' · Mac Keychain':'')+'</summary><input type="password" id="kskey" placeholder="Session key" aria-label="Jeabslist API key" autocomplete="off"><small>'+(macLookup?'Uses your saved Pull Power key when available. ':'')+'A typed key stays in memory until reload.</small> <button type="button" id="ksforget">Clear typed key</button></details>'+
  '<div class="profileLine"><span id="ksphoto">'+portrait(p)+'</span><small role="status" id="ksmsg"></small></div></div>'
 }

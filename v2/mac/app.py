@@ -16,11 +16,12 @@ def get_key():
 def fetch_data(path,key):
     if not re.fullmatch(r'[A-Za-z0-9_.-]{10,200}',key):
         return 401,b'{}'
-    r = subprocess.run(['/usr/bin/curl','-q','-sS','--max-time','15','--max-filesize','1048576',
+    r = subprocess.run(['/usr/bin/curl','-q','-sS','--connect-timeout','5','--max-time','9','--max-filesize','1048576',
        '-A','RallyCoordinator-Mac/1.0','-H','@-','-w','\\n%{http_code}',
        'https://jeabslist.com/api/v1/'+path],
        input=('Authorization: Bearer '+key+'\nAccept: application/json\n').encode(),capture_output=True)
     body,_,status=r.stdout.rpartition(b'\n')
+    if r.returncode==28: return 504,b'{}'
     if r.returncode or not status.isdigit():
         return 502,b'{}'
     if status!=b'200':
@@ -65,9 +66,12 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 return self.send(400)
             token=self.headers.get('Authorization','')
-            key=token[7:] if token.startswith('Bearer ') else get_key()
+            try:
+                key=token[7:] if token.startswith('Bearer ') else get_key()
+            except (OSError, subprocess.TimeoutExpired):
+                return self.send(401)
             self.send(*fetch_data(path,key))
-        except (ValueError, OSError, subprocess.TimeoutExpired):
+        except (ValueError, OSError):
             self.send(502)
 
 if __name__=='__main__':
