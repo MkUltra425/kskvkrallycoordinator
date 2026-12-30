@@ -594,6 +594,19 @@ function newRoom(){
  ])d.players[uid()]={name,marchMs:seconds*1000,team,tile,role:'leader'};
  return d
 }
+// Keep international letters, digits and attached vowel/diacritic marks.
+function cleanUsername(value,limit=32){
+ const plain=String(value??'').replace(/[\uFE00-\uFE0F\u20E3\u{E0100}-\u{E01EF}]/gu,'')
+  .normalize('NFKC').replace(/[^\p{L}\p{Nd}\p{Mn}\p{Mc}\s]/gu,'')
+  .replace(/(^|\s)[\p{Mn}\p{Mc}]+/gu,'$1').replace(/\s+/gu,' ').trim();
+ return Array.from(plain).slice(0,limit).join('').trim()
+}
+function rosterName(p,id){
+ return cleanUsername(p.name)||cleanUsername(p.kingshotId)||'Player '+cleanUsername(id).slice(-5)
+}
+function displayRoster(entries){
+ return Object.fromEntries(Object.entries(entries).map(([id,p])=>[id,{...p,name:rosterName(p,id)}]))
+}
 function norm(data){const d=defaults();return {...d,...data,players:data?.players||{},teams:data?.teams||d.teams,settings:{...d.settings,...data?.settings}}}
 const players=r=>Object.entries(r.players||{}).map(([id,p])=>({...p,id}));
 const validCode=s=>/^[A-Z0-9_-]{1,32}$/.test(s);
@@ -869,7 +882,10 @@ const showTime=v=>Number.isFinite(v)?formatMs(v):'∞';
 const rel=(s,t)=>Number.isFinite(t)?'T+'+formatMs(t-s.startedAt):'Open';
 const eventCode=s=>JSON.stringify([s?.key,s?.manual,s?.teamDelta,s?.playerDelta,s?.abortAt,s?.handoffAt,Object.entries(s?.events||{}).filter(([,v])=>v.clearedAt).map(([k])=>k)]);
 function receive(data){
- room=norm(data);$('members').textContent=local?'Local demo':Object.keys(room.members||{}).length+' online';
+ room=norm(data);
+ room.players=displayRoster(room.players);
+ if(room.enemies)room.enemies=displayRoster(room.enemies);
+ $('members').textContent=local?'Local demo':Object.keys(room.members||{}).length+' online';
  const key=JSON.stringify([room.stagedCastle,room.players,room.teams,room.settings,room.markers,enemies().map(p=>[p.id,p.name,p.inCastle||false,p.tile,p.marchMs,p.avatar||'',p.kingshotId||'']),eventCode(room.sequence)]);
  if(key!==signature){signature=key;render()}
 }
@@ -965,7 +981,7 @@ function chooseMe(id){
  mine=id;enableAudio();try{localStorage.setItem('rally3/'+code,id)}catch{}render()
 }
 $('join').onsubmit=async ev=>{
- ev.preventDefault();user=$('name').value.trim();code=$('room').value.toUpperCase().trim();coordinator=$('role').value==='coordinator';
+ ev.preventDefault();user=cleanUsername($('name').value);code=$('room').value.toUpperCase().trim();coordinator=$('role').value==='coordinator';
  if(!user||!validCode(code))return $('error').textContent='Enter your name and an alphanumeric room code.';
  enableAudio();$('enter').disabled=$('practice').disabled=true;$('error').textContent='Connecting…';
  let elapsed=setTimeout(()=>{$('error').textContent='Still connecting. Check your network or reload to use the sample room.'},9000);
@@ -1193,6 +1209,7 @@ function mysticPicker(p,field,name,key,access,button){
     const item=await localRankings('read',k);
     if(version!==generation||!king.isConnected)return;
     if(item&&Number.isFinite(item.time)&&Array.isArray(item.rows)&&item.rows.length&&item.rows.length<=20&&item.rows.every(r=>r&&typeof r.name==='string'&&/^[1-9][0-9]{0,14}$/.test(r.id)&&Number.isInteger(r.rank)&&r.rank>0&&r.rank<=20)){
+     item.rows=item.rows.map(r=>({...r,name:cleanUsername(r.name,120)||r.id}));
      cached=item;mysticCache.set(k,item)
     }
    }catch{}
@@ -1224,7 +1241,7 @@ function mysticPicker(p,field,name,key,access,button){
    for(const entry of data.entries){
     const rank=Number(entry?.rank),id=String(entry?.player_id??'');
     if(!Number.isInteger(rank)||rank<1||rank>20||!/^[1-9]\d{0,14}$/.test(id)||sorted.has(rank)||seen.has(id))continue;
-    seen.add(id);sorted.set(rank,{rank,id,name:String(entry.name||id).slice(0,120)})
+    seen.add(id);sorted.set(rank,{rank,id,name:cleanUsername(entry.name,120)||id})
    }
    const entries=[...sorted.values()].sort((a,b)=>a.rank-b.rank);
    if(!entries.length){problem("No ranked players returned. Check the kingdom or try again.");return}
@@ -1251,7 +1268,7 @@ function mysticPicker(p,field,name,key,access,button){
  list.onchange=()=>{
   const row=rows.find(r=>r.id===list.value);if(!row)return;
   expand(false);field.value=row.id;field.oninput();selected=king.value.trim();chosenKingdom[side]=selected;
-  name.value=row.name.slice(0,32);
+  name.value=cleanUsername(row.name)||row.id;
   if(fromSaved){$('ksmsg').textContent='Saved player selected. Look up to refresh the profile.'}
   else button.click()
  };
@@ -1298,10 +1315,11 @@ function profileSetup(p,name,save){
    if(typeof v?.name!=='string'||!v.name.trim()||String(v.governor_id??v.player_id??id)!==id){msg.textContent='No matching profile. Check the ID.';return}
    lookupKey=token;key.value='';key.placeholder=token?'Key in use':'Session key';access.open=false;
    avatar=[v.avatar_url,v.avatarUrl,v.avatar?.url,v.avatar,v.avatar_image,v.profile_image_url,v.headimgurl,v.head_img,v.headUrl,v.portrait_url,v.photo_url,v.photo].map(photoURL).find(Boolean)||'';
-   if(name.value===before)name.value=v.name.trim().slice(0,32);
+   const profileName=cleanUsername(v.name)||id;
+   if(name.value===before)name.value=profileName;
    photo.innerHTML=portrait({avatar});
-   msg.textContent=v.name+(avatar?'':' · No avatar URL returned');
-   if(photo.firstChild)photo.firstChild.addEventListener('error',()=>{msg.textContent=v.name+' · Avatar unavailable'})
+   msg.textContent=profileName+(avatar?'':' · No avatar URL returned');
+   if(photo.firstChild)photo.firstChild.addEventListener('error',()=>{msg.textContent=profileName+' · Avatar unavailable'})
   }catch{if(ctrl===request)msg.textContent=macLookup?'Lookup failed. Check your connection or enter a name.':'Browser lookup failed. Try the Mac app or enter a name.'}
   finally{clearTimeout(timeout);if(ctrl===request){button.disabled=save.disabled=false;request=null}}
  };
@@ -1349,9 +1367,9 @@ function enemyForm(id='',tile=''){
  };
  $('enemyForm').onsubmit=ev=>{
   ev.preventDefault();
-  const name=$('ename').value.trim(),marchMs=parseMarch($('emarch').value),tile=$('etile').value;
+  const name=cleanUsername($('ename').value),marchMs=parseMarch($('emarch').value),tile=$('etile').value;
   const remaining=$('eremain')?.value.trim(),start=$('estart')?.checked,key=id||'enemy_'+uid();
-  if(!name||!marchMs)return fail(Error('Enter a name and positive march time, e.g. 0:35.'));
+  if(!name||!marchMs)return fail(Error('Enter a name with letters or digits and a positive march time, e.g. 0:35.'));
   if(remaining&&parseMarch(remaining)==null)return fail(Error('Use m:ss or seconds for remaining time.'));
   const identity=profile();if(!identity)return;
   $('esave').disabled=true;
@@ -1477,12 +1495,12 @@ function edit(id='',tile='',existing=false){
  $('playerForm').onsubmit=ev=>{
   ev.preventDefault();const other=$('existing')?.value;
   const identity=other?{}:profile();if(!identity)return;
-  const data={...identity,name:$('pname').value.trim(),marchMs:parseMarch($('march').value),team:$('pteam').value,tile:$('ptile').value||null,role:$('prole').value,notes:$('notes').value.trim()};
-  if(!other&&(!data.name||!data.marchMs))return fail(Error('Use a name and a positive march time such as 0:28.'));
+  const data={...identity,name:cleanUsername($('pname').value),marchMs:parseMarch($('march').value),team:$('pteam').value,tile:$('ptile').value||null,role:$('prole').value,notes:$('notes').value.trim()};
+  if(!other&&(!data.name||!data.marchMs))return fail(Error('Use a name with letters or digits and a positive march time such as 0:28.'));
   const key=other||id||uid();$('save').disabled=true;
   run(async()=>{try{await change(d=>{
    if((other||id)&&!d.players[key])throw Error('Player no longer exists.');
-   if(id&&['name','team','marchMs','tile','role','notes','avatar','kingshotId'].some(k=>(old[k]??null)!==(d.players[key][k]??null)))throw Error('Player changed. Reopen to edit.');
+   if(id&&(old.name!==rosterName(d.players[key],key)||['team','marchMs','tile','role','notes','avatar','kingshotId'].some(k=>(old[k]??null)!==(d.players[key][k]??null))))throw Error('Player changed. Reopen to edit.');
    put(d,key,other?{...d.players[key],tile}:data)
   },true);$('modal').close()}finally{if($('save'))$('save').disabled=false}})
  }
@@ -1494,7 +1512,7 @@ function importRoom(){
   $('read').disabled=true;
   try{
    const snap=await firebaseDb.ref('v2rooms/'+k+'/leaders').once('value');
-   const batch=Object.values(snap.val()||{}).filter(x=>x?.name).map(p=>[uid(),{name:String(p.name).slice(0,32),marchMs:Number.isSafeInteger(p.marchMs)&&p.marchMs>0?p.marchMs:0,team:p.team==='B'?'B':'A',role:'leader',tile:null}]);
+   const batch=Object.values(snap.val()||{}).filter(x=>x?.name).map(p=>[uid(),{name:rosterName(p,uid()),marchMs:Number.isSafeInteger(p.marchMs)&&p.marchMs>0?p.marchMs:0,team:p.team==='B'?'B':'A',role:'leader',tile:null}]);
    if(!batch.length)throw Error('No leaders found.');
    await change(d=>{for(let [id,p] of batch)put(d,id,p)},true);
    $('modal').close();toast('Imported '+batch.length+' leaders')
