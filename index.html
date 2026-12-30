@@ -1293,7 +1293,7 @@ function mysticPicker(p,field,name,button){
   const row=rows.find(r=>r.id===list.value);if(!row)return;
   expand(false);field.value=row.id;field.oninput();selected=king.value.trim();chosenKingdom[side]=selected;
   name.value=cleanUsername(row.name)||row.id;
-  if(fromSaved){$('ksmsg').textContent='Saved player selected. Look up to refresh the profile.'}
+  if(fromSaved&&(macLookup||navigator.onLine===false)){$('ksmsg').textContent='Saved player selected. Look up to refresh the profile.'}
   else button.click()
  };
  $('modal').addEventListener('close',()=>{if(!$('modal').open||!king.isConnected)stop()},{once:true});
