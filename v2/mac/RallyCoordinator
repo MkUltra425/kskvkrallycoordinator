@@ -1,0 +1,9 @@
+#!/bin/sh
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+umask 077
+cd "$(dirname "$0")/../Resources" || exit 1
+if ! python3 -I -B -c 'import sys; assert sys.version_info >= (3,8)' >/dev/null 2>&1; then
+  /usr/bin/osascript -e 'display alert "Rally Coordinator needs Python 3.8 or later" message "Install Python 3 from python.org and reopen Rally Coordinator."'
+  exit 1
+fi
+python3 -I -B app.py || /usr/bin/osascript -e 'display alert "Rally Coordinator could not start" message "Check that the full app is installed and Python 3 is available."'
