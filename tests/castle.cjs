@@ -132,7 +132,7 @@ const nudge=async(n,view='#runners')=>{
 };
 assert.equal(await c.locator('#runners [data-nudge]').count(),0);
 await click(c,'#runners [data-id="'+mkId+'"]');
-assert(await c.isDisabled('#capture'));
+assert(await c.isEnabled('#capture'));
 await c.locator('#modal').screenshot({path:'shots/rally-popup.png'});await click(c,'#popDone');
 assert.equal(await l.locator('.personalAdjust').count(),0);
 await nudge(10);await nudge(-1);await tick(22000);
