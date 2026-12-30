@@ -1133,7 +1133,7 @@ function putEnemy(d,id,p){
  d.enemies??={};d.enemies[id]=p
 }
 const macLookup=false; // Replaced only by the loopback launcher.
-let lookupKey='';
+const lookupWorker='https://ks1884-rally-lookup.mtkuhle.workers.dev';
 function photoURL(raw){
  if(typeof raw!=='string'||!raw||raw.length>2048)return '';
  try{
@@ -1158,7 +1158,7 @@ async function localRankings(action,kingdom,rows){
  if(action==='clear')localStorage.removeItem(key);
  else localStorage.setItem(key,JSON.stringify({time:Date.now(),rows}))
 }
-function mysticPicker(p,field,name,key,access,button){
+function mysticPicker(p,field,name,button){
  const side=name.id==='ename'?'away':'home',king=$('rankKing'),list=$('rankList'),info=$('rankInfo'),refresh=$('rankRefresh');
  const valid=k=>/^[1-9][0-9]{0,5}$/.test(k);
  const previous=Object.values((side==='away'?room.enemies:room.players)||{}).find(x=>valid(x.sourceKingdom));
@@ -1212,12 +1212,11 @@ function mysticPicker(p,field,name,key,access,button){
  }
  function problem(message,needsKey=false){
   if(rows.length)fromSaved=true;expand(false);info.textContent=message+(rows.length?' Showing saved K'+king.value.trim()+' rankings.':'');
-  open.dataset.needsKey=needsKey?'yes':'no';open.textContent=needsKey?'Enter API key':'Retry rankings';
-  if(needsKey)access.open=true
+  open.dataset.needsKey=needsKey?'yes':'no';open.textContent='Retry rankings';
  }
  async function load(force=false){
   stop();
-  const k=king.value.trim(),token=key.value.trim()||lookupKey;
+  const k=king.value.trim();
   open.dataset.needsKey='no';open.textContent='Choose a player…';
   if(!valid(k)){show([]);problem('Enter a kingdom number.');return}
   const version=generation;
@@ -1237,21 +1236,17 @@ function mysticPicker(p,field,name,key,access,button){
   stamp(cached);fromSaved=!!cached;
   show(cached?.rows||[]);
   if(!force&&cached&&Date.now()-cached.time<600000)return;
-  if(cached&&!force&&!macLookup&&!token){info.textContent='Using saved K'+k+' rankings. Enter a key to refresh.';return}
-  if(!macLookup&&!token){problem('Enter a Jeabslist key below and press Refresh.',true);return}
   info.textContent=(rows.length?'Refreshing':'Loading')+' K'+k+'…';
   const ctrl=pending=new AbortController(),timer=setTimeout(()=>ctrl.abort(),macLookup?23000:12000);
   const slow=setTimeout(()=>{if(pending===ctrl&&king.isConnected)info.textContent=macLookup?'Still waiting. Check for a Mac Keychain prompt or enter your key below.':'Still waiting for Jeabslist…'},3000);
   try{
-   const response=await fetch(macLookup?location.pathname:'https://jeabslist.com/api/v1/kingdoms/'+k+'/leaderboards/20',{
-    ...(macLookup?{method:'POST',body:JSON.stringify({kingdom:k})}:{}),
-    headers:{...(macLookup?{'Content-Type':'application/json'}:{}),Accept:'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+   const response=await fetch(lookupWorker+'/kingdoms/'+k+'/leaderboards/20',{
     signal:ctrl.signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error'
    });
    if(pending!==ctrl||!king.isConnected)return;
    if(!response.ok){
     const code=response.status;
-    problem(({401:'Enter your Jeabslist API key and refresh.',402:'Jeabslist Premium required.',403:'Check leaderboard access.',404:'Leaderboard unavailable for this kingdom.',429:'Rate limit reached. Try again later.',502:'Cannot reach Jeabslist. Check your connection and retry.',504:'Rankings timed out. Retry or enter an ID.'})[code]||'Leaderboard unavailable. Try an ID or manual name.',code===401||code===403);return
+    problem(({503:'Rankings unavailable. Use saved players or enter a name.',404:'Leaderboard unavailable for this kingdom.',429:'Rate limit reached. Try again later.',502:'Cannot reach Jeabslist. Check your connection and retry.',504:'Rankings timed out. Retry or enter an ID.'})[code]||'Leaderboard unavailable. Try an ID or manual name.',false);return
    }
    const json=await response.json(),data=json.data??json;
    if(pending!==ctrl||!king.isConnected)return;
@@ -1269,14 +1264,12 @@ function mysticPicker(p,field,name,key,access,button){
    localRankings('save',k,entries).catch(()=>{item.temporary=true}).finally(()=>{
     if(generation===version&&mysticCache.get(k)===item)stamp(item)
    });
-   if(key.value.trim()===token&&token){lookupKey=token;key.value='';key.placeholder='Key in use';access.open=false}
    chosenKingdom[side]=k;show(entries)
   }catch{if(pending===ctrl)problem(ctrl.signal.aborted?'Rankings timed out. Retry or enter an ID.':'Cannot load rankings. Try Refresh, manual entry or the Mac app.')}
   finally{clearTimeout(timer);clearTimeout(slow);if(pending===ctrl)pending=null}
  }
  open.onclick=()=>{
   if(!valid(king.value.trim())){king.focus();return}
-  if(!pending&&open.dataset.needsKey==='yes'&&!key.value.trim()){access.open=true;key.focus();return}
   expand(panel.hidden);
   if(!pending&&!rows.length)load(true)
  };
@@ -1291,8 +1284,6 @@ function mysticPicker(p,field,name,key,access,button){
   if(fromSaved){$('ksmsg').textContent='Saved player selected. Look up to refresh the profile.'}
   else button.click()
  };
- key.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(field.value)button.click();else load(true)}};
- $('ksforget').addEventListener('click',()=>{stop();fromSaved=true;info.textContent='Typed key cleared.'});
  $('modal').addEventListener('close',()=>{if(!$('modal').open||!king.isConnected)stop()},{once:true});
  load();
  return ()=>selected
@@ -1300,49 +1291,42 @@ function mysticPicker(p,field,name,key,access,button){
 
 function profileFields(p){
  return '<div class="profileBox"><div class="rankHeader"><b>Mystic Trials · Top 20</b><button type="button" id="rankRefresh">↻ Refresh</button></div><div class="rankFields"><label>Kingdom<input id="rankKing" inputmode="numeric" maxlength="6" autocomplete="off"></label><div><label for="rankList">Ranked player</label><button type="button" id="rankOpen" aria-expanded="false" aria-controls="rankPanel">Choose a player…</button><select id="rankList" hidden disabled></select></div></div><div id="rankPanel" hidden></div><small id="rankInfo" role="status"></small><div class="rankHeader"><small id="rankSaved"></small><button type="button" id="rankClear" hidden>Clear saved</button></div><label for="ksid">Kingshot player ID <small>Optional</small></label><div class="profileLine"><input id="ksid" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Player ID" value="'+esc(p?.kingshotId)+'"><button type="button" id="ksfetch">Look up</button></div>'+
- '<details id="ksaccess"><summary>Jeabslist API key'+(macLookup?' · Mac Keychain':'')+'</summary><input type="password" id="kskey" placeholder="Session key" aria-label="Jeabslist API key" autocomplete="off"><small>'+(macLookup?'Uses your saved Pull Power key when available. ':'')+'A typed key stays in memory until reload.</small> <button type="button" id="ksforget">Clear typed key</button></details>'+
+
  '<div class="profileLine"><span id="ksphoto">'+portrait(p)+'</span><small role="status" id="ksmsg"></small></div></div>'
 }
 function profileSetup(p,name,save){
- const field=$('ksid'),key=$('kskey'),button=$('ksfetch'),msg=$('ksmsg'),photo=$('ksphoto'),access=$('ksaccess');
+ const field=$('ksid'),button=$('ksfetch'),msg=$('ksmsg'),photo=$('ksphoto');
  let avatar=photoURL(p?.avatar),request;
- if(lookupKey)key.placeholder='Key in use';
- $('ksforget').onclick=()=>{lookupKey=key.value='';key.placeholder='Session key';msg.textContent='Typed key cleared.'};
  const cancel=()=>{request?.abort();request=null;button.disabled=save.disabled=false};
  field.oninput=()=>{cancel();avatar='';photo.replaceChildren();msg.textContent=''};
  $('modal').addEventListener('close',cancel,{once:true});
- field.onkeydown=key.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();button.click()}};
+ field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();button.click()}};
  button.onclick=async()=>{
   const id=field.value.trim(),before=name.value;
   if(!/^[0-9]{1,15}$/.test(id)){msg.textContent='Enter a numeric Kingshot ID.';field.focus();return}
-  const token=key.value.trim()||lookupKey;
-  if(!macLookup&&!token){access.open=true;key.focus();msg.textContent='Enter your Jeabslist API key, then select Look up.';return}
   const ctrl=request=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),20000);
   button.disabled=save.disabled=true;msg.textContent='Looking up player…';
   try{
-   const res=await fetch(macLookup?location.pathname:'https://jeabslist.com/api/v1/players/'+id+'?refresh=1',{
-    ...(macLookup?{method:'POST',body:JSON.stringify({id}),headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})}}:{headers:{Authorization:'Bearer '+token,Accept:'application/json'}}),
+   const res=await fetch(lookupWorker+'/players/'+id,{
     signal:ctrl.signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error'
    });
    if(request!==ctrl)return;
    if(!res.ok){
-    if(res.status===401||res.status===403)access.open=true;
-    msg.textContent=({401:'Enter a valid Jeabslist API key.',402:'Jeabslist Premium required.',403:'Check your Jeabslist API access.',404:'Player not found.',429:'Rate limit reached. Try again later.'})[res.status]||'Lookup unavailable. Enter the name manually.';return
+    msg.textContent=({503:'Profile unavailable. Enter the name manually.',404:'Player not found.',429:'Rate limit reached. Try again later.'})[res.status]||'Lookup unavailable. Enter the name manually.';return
    }
    const json=await res.json(),v=json.data?.player??json.player??json.data??json;
    if(request!==ctrl||!field.isConnected)return;
    if(typeof v?.name!=='string'||!v.name.trim()||String(v.governor_id??v.player_id??id)!==id){msg.textContent='No matching profile. Check the ID.';return}
-   lookupKey=token;key.value='';key.placeholder=token?'Key in use':'Session key';access.open=false;
    avatar=[v.avatar_url,v.avatarUrl,v.avatar?.url,v.avatar,v.avatar_image,v.profile_image_url,v.headimgurl,v.head_img,v.headUrl,v.portrait_url,v.photo_url,v.photo].map(photoURL).find(Boolean)||'';
    const profileName=cleanUsername(v.name)||id;
    if(name.value===before)name.value=profileName;
    photo.innerHTML=portrait({avatar});
    msg.textContent=profileName+(avatar?'':' · No avatar URL returned');
    if(photo.firstChild)photo.firstChild.addEventListener('error',()=>{msg.textContent=profileName+' · Avatar unavailable'})
-  }catch{if(ctrl===request)msg.textContent=macLookup?'Lookup failed. Check your connection or enter a name.':'Browser lookup failed. Try the Mac app or enter a name.'}
+  }catch{if(ctrl===request)msg.textContent=macLookup?'Lookup failed. Check your connection or enter a name.':'Lookup unavailable. Enter a name or retry.'}
   finally{clearTimeout(timeout);if(ctrl===request){button.disabled=save.disabled=false;request=null}}
  };
- const source=mysticPicker(p,field,name,key,access,button);
+ const source=mysticPicker(p,field,name,button);
  return ()=>{
   const kingshotId=field.value.trim();
   if(kingshotId&&!/^[0-9]{1,15}$/.test(kingshotId)){msg.textContent='Use digits only or clear the ID.';field.focus();return null}
