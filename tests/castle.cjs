@@ -66,6 +66,14 @@ await click(l,'.runner:has-text("MkUltra")'); assert.equal(await l.innerText('.r
 for(const page of [l,c]){
  assert.deepEqual(await page.locator('#timeline .gname').evaluateAll(ns=>ns.map(n=>n.dataset.id)),await page.locator('#runners .runner').evaluateAll(ns=>ns.map(n=>n.dataset.id)));
 }
+const heights=()=>l.locator('#runners .runner').evaluateAll(rows=>rows.map(row=>row.offsetHeight));
+assert.deepEqual(await heights(),[88,62,62,62]);
+await click(l,'.runner:has-text("TheKing")');
+assert.equal(await l.innerText('#runners .runner[aria-pressed=true] .rname'),'TheKing');
+assert.deepEqual(await heights(),[88,62,62,62]);
+await click(l,'.runner:has-text("TheKing")');assert.deepEqual(await heights(),[62,62,62,62]);
+await click(l,'.runner:has-text("MkUltra")');
+await size(l,1440);assert.deepEqual(await heights(),[98,66,66,66]);await size(l,390);
 const fakeKey='TEST_KEY_DO_NOT_SHARE';
 for(const p of [c,l])await p.route('https://images.test/p.png',r=>r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4z8DwHwAFAAH/VscvDQAAAABJRU5ErkJggg==','base64')}));
 const requests=[];
@@ -143,11 +151,12 @@ assert.deepEqual(await c.locator('#runners .rclock').allTextContents(),['4:48','
 assert.deepEqual(await l.locator('[data-arrival]').allTextContents(),['⚑ 5:26 – 5:35','⚑ 5:31']);
 assert.equal(await l.innerText('.enemyTime'),'4:28');
 for(const p of [c,l]){
- const dims=await p.evaluate(()=>['#runners .runner','.enemyRow'].map(selector=>{
+ const dims=await p.evaluate(()=>['#runners .runner[aria-pressed=false]','.enemyRow'].map(selector=>{
   const row=document.querySelector(selector),timer=row.querySelector('.rclock').getBoundingClientRect();
   return [row.offsetWidth,row.offsetHeight,timer.right,row.querySelector('.runTrack').offsetHeight]
  }));
  assert.deepEqual(dims[0],dims[1]);
+ if(p===l)assert.deepEqual(await heights(),[88,62,62,62]);
 }
 assert.equal(await l.locator('[data-op],[data-nudge]').count(),0);
 await c.screenshot({path:'shots/player-timing.png',fullPage:true});

@@ -384,6 +384,24 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 @media(max-width:420px){.enemyQuick button{max-width:75px;font-size:12px;white-space:normal;padding:3px}}
 #cueSettings{padding:4px;min-width:34px;min-height:34px;font-size:16px}#clipInput{max-width:100%}@media(max-width:425px){.simple #language{max-width:70px}.simple .brand{font-size:12px}}
 #quickEnemies .enemyRow[data-stage=hold]{--ink:#f3cb79}
+/* Reserve extra space only for the pinned countdown leader, across all phases. */
+#runners .runner[aria-pressed=true]{
+ --badgeSize:42px;--pinnedClock:54px;
+ height:98px;padding:9px 11px;column-gap:14px;
+ grid-template-columns:var(--badgeSize) minmax(0,1fr) 0 auto;
+ grid-template-rows:minmax(0,1fr) 8px;
+}
+#runners .runner[aria-pressed=true] .rank{width:var(--badgeSize);height:var(--badgeSize);font-size:24px}
+#runners .runner[aria-pressed=true] .rname{font-size:26px}
+#runners .runner[aria-pressed=true] .rclock{grid-column:3/5;font-size:var(--pinnedClock)!important}
+#runners .runner[aria-pressed=true] .rclock.long{font-size:calc(var(--pinnedClock)*.76)!important}
+#runners .runner[aria-pressed=true] .runStatus{font-size:15px;line-height:18px;max-height:36px}
+#runners .runner[aria-pressed=true] .runTrack{height:8px}
+@media(max-width:640px){
+ #runners .runner[aria-pressed=true]{height:88px;--badgeSize:32px;--pinnedClock:clamp(33px,10vw,42px);column-gap:8px;padding:7px 7px}
+ #runners .runner[aria-pressed=true] .rname{font-size:20px}
+ #runners .runner[aria-pressed=true] .runStatus{font-size:13px;line-height:16px;max-height:32px}
+}
 /* Shared countdown ordering and compact stage rows */
 #timeline{container-type:inline-size;--rowH:66px;--clock:36px;--who:20px}
 #session #timeline .chart{min-width:0;--label:clamp(280px,42cqw,352px)}
