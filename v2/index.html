@@ -383,7 +383,66 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 .enemyRow,.listrow[role=button]{cursor:pointer}
 @media(max-width:420px){.enemyQuick button{max-width:75px;font-size:12px;white-space:normal;padding:3px}}
 #cueSettings{padding:4px;min-width:34px;min-height:34px;font-size:16px}#clipInput{max-width:100%}@media(max-width:425px){.simple #language{max-width:70px}.simple .brand{font-size:12px}}
-#quickEnemies .enemyRow[data-stage=hold]{--ink:#f3cb79}</style></head><body>
+#quickEnemies .enemyRow[data-stage=hold]{--ink:#f3cb79}
+/* Shared countdown ordering and compact stage rows */
+#timeline{container-type:inline-size;--rowH:66px;--clock:36px;--who:20px}
+#session #timeline .chart{min-width:0;--label:clamp(280px,42cqw,352px)}
+#timeline .teamHeader{padding:6px 11px;margin:9px 0 4px;--squad:var(--team)}
+#timeline .teamHeader span{font-size:inherit;font-weight:700}
+#timeline .gline,#timeline .enemyRow{height:var(--rowH);min-height:0;margin:4px 0;border-radius:8px;background:#151f30;box-shadow:inset 0 0 0 1px #2a3b52,inset 6px 0 var(--team);border:0;padding:0;overflow:hidden}
+#timeline .gline.pinned{background:#1b3049;box-shadow:inset 0 0 0 1px var(--team),inset 6px 0 var(--team)}
+#timeline .glabel{position:static;grid-template-columns:28px minmax(0,1fr) auto;padding:0 12px 0 16px;gap:9px;background:none;z-index:auto}
+#timeline .rank{width:28px;height:28px;display:grid;place-items:center;font-size:14px;color:#bbcee7;border:1px solid #495b74;border-radius:50%;overflow:hidden}
+#timeline .pinned .rank{color:#ffda71;border-color:var(--team)}
+#timeline .gtime,#timeline .enemyTime{font-size:var(--clock);line-height:1.1;letter-spacing:-.05em;font-variant-numeric:tabular-nums;border:0;background:none;border-radius:6px}
+#timeline .gtime.long{font-size:calc(var(--clock)*.8)}
+#timeline .gtime.urgent{background:#ffcf69}#timeline .gtime.goNow{background:#67f9be}
+#timeline .gname.person{min-height:0;padding:0;line-height:1.17}
+#timeline .whoRow,#timeline .enemyName b{font-size:var(--who)}
+#timeline .gname small{margin:1px 0 0;font-size:12px;line-height:14px}
+#timeline .track,#timeline .axis{margin-right:12px}
+#timeline #rail{right:12px}
+#timeline #enemyPanel:not(:empty){background:none;border:none;padding:0;--team:#ff6474;--squad:var(--team)}
+#timeline #enemyPanel h3{font-size:16px;margin:0}
+#timeline .enemyRow{display:flex;align-items:center;padding:0 12px 0 16px;gap:10px}
+#timeline .enemyInfo{flex:1;min-width:0;grid-template-columns:minmax(0,1fr) auto auto}
+#timeline .enemyName{grid-area:1/1;padding:0}
+#timeline .enemyStatus{grid-area:1/2}
+#timeline .enemyTime{grid-area:1/3}
+#timeline .enemyActions{margin:0}
+#timeline .enemyRow[data-stage=fill] :is(.enemyTime,.enemyStatus b){color:#f05252}
+@container (max-width:740px){
+ #session #timeline .chart{--label:255px}
+ #timeline :is(.gline,.enemyRow){--who:17px;--clock:29px}
+ #timeline .glabel{padding:0 9px 0 13px;gap:6px}
+ #timeline .axis{font-size:10px}
+}
+@container (max-width:555px){
+ #session #timeline .chart{--label:0px}
+ #timeline :is(.gline,.enemyRow){--rowH:62px;--clock:26px;--who:16px}
+ #timeline .gline{grid-template-columns:minmax(0,1fr);grid-template-rows:42px 16px}
+ #timeline .glabel{grid-template-columns:24px minmax(0,1fr) auto}
+ #timeline .rank{width:24px;height:24px;font-size:12px}
+ #timeline .gname.person{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 4px;align-items:center}
+ #timeline .gname .location{font-size:10px;grid-area:2/1}
+ #timeline .gname .stage{grid-area:1/2/3/3;font-size:11px}
+ #timeline .track,#timeline .axis{margin:0 9px 0 13px}
+ #timeline .track{height:16px}
+ #timeline .track:after{content:"";position:absolute;pointer-events:none;inset:0 auto 0 var(--cursor,-5px);background:white;width:2px}
+ #timeline .seg{font-size:10px}
+ #timeline #rail{display:none}
+ #timeline .enemyRow{padding:0 7px 0 12px;gap:5px}
+ #timeline .enemyName small,#timeline .enemyStatus small{font-size:10px;white-space:nowrap}
+ #timeline .enemyStatus{font-size:11px}
+ #timeline .enemyActions button{padding:4px;font-size:11px}
+}
+@container (max-width:355px){
+ #timeline .enemyName small{white-space:normal;line-height:12px}
+ #timeline .gname .stage{grid-area:2/1;text-align:left}
+ #timeline .gname .location{grid-area:2/2}
+ #timeline .gname .whoRow{grid-column:1/-1}
+}
+</style></head><body>
 <header><div class="wrap row"><div class="brand"><svg class="emblem" viewBox="0 0 40 44"><path d="M3 6 20 2l17 4v16q0 11-17 20Q3 33 3 22Z" fill="#1b335c"/><path fill="currentColor" stroke="none" d="M9 12h5v4h4v-4h4v4h4v-4h5v8l-3 2v8l-6 4v-7a2 2 0 1 0-4 0v7l-6-4v-8l-3-2Z"/></svg>Rally Coordinator <span class="badge">V2</span></div>
 <div id="simpleBar"><button id="cueSettings" aria-label="Countdown sound" title="Countdown sound">🔊</button><select id="language" aria-label="Language"></select><button id="viewMode"></button></div><div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
 <main class="wrap">
@@ -1227,7 +1286,7 @@ function enemyPanel(){
  const panel=$('enemyPanel');
  if($('addEnemy'))$('addEnemy').onclick=()=>enemyForm();
  if(!enemies().length)return;
- panel.innerHTML='<div class="row"><h3>Enemy rallies</h3><small>Tracked manually</small></div>'+enemies().map(p=>
+ panel.innerHTML='<div class="row squadTitle"><h3>Enemy rallies</h3><small>Tracked manually</small></div>'+enemies().map(p=>
   '<div class="enemyRow" data-enemy="'+esc(p.id)+'"><div class="enemyInfo"><strong class="enemyTime"></strong><button class="enemyName">'+portrait(p)+'<b class="clip">'+esc(p.name)+'</b><small>'+timeLabel(p)+' march · '+posLabel(p.tile)+'</small></button><div class="enemyStatus"><b></b><small></small></div></div>'+
   (coordinator?'<div class="enemyActions"><button class="mini" data-op="start">Start 5:00</button><button class="mini" data-op="reset">Reset</button></div>':'')+'</div>').join('');
  panel.onclick=ev=>{
@@ -1395,11 +1454,16 @@ function side(){
   })
  }
 }
+function launchEntries(s){return s.entries.slice().sort((a,b)=>a.launchAt-b.launchAt)}
+function countdownTeams(entries){
+ const pinned=entries.find(e=>e.id===mine)?.team;
+ return [...new Set(entries.map(e=>e.team))].sort((a,b)=>Number(b===pinned)-Number(a===pinned)||a.localeCompare(b))
+}
 function timeline(){
  restorePanels();
  const can=coordinator&&!live;
  const pencil=can?'<svg width="12" height="12" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/></svg>':'';
- const s=seq,w=waves(s),rows=s.entries.map(e=>({e,bars:segments(s,e,!live)}));
+ const s=seq,w=waves(s),entries=launchEntries(s),rows=entries.map((e,i)=>({e,order:i+1,bars:segments(s,e,!live)}));
  const end=Math.max(s.startedAt+30000,...rows.flatMap(row=>row.bars.map(b=>Number.isFinite(b.r)?b.r:b.l+30000)));
  const span=end-s.startedAt,pc=n=>(n-s.startedAt)*100/span;
  const summary=w.map((g,i)=>{
@@ -1412,17 +1476,17 @@ function timeline(){
   return '<button class="seg '+(open?'open':'')+'" data-end="'+b.r+'" data-tip="'+title+'" aria-label="'+title+'" style="--sc:'+stages[b.key][1]+';left:'+pc(b.l)+'%;width:'+width+'%">'+(width>9?(open?'Hold':formatMs(b.r-b.l)):'')+'</button>'
  };
  let chart='<div class="axis">'+Array.from({length:6},(_,i)=>'<span>'+formatMs(span*i/5)+'</span>').join('')+'</div>';
- for(const t of Object.keys(room.teams)){
-  let group=rows.filter(r=>r.e.team===t);if(!group.length)continue;
-  chart+='<div class="teamHeader" style="--team:'+color(t)+'"><span>Team '+t+'</span></div>';
-  for(const {e,bars} of group){
+ for(const t of countdownTeams(entries)){
+  const group=rows.filter(r=>r.e.team===t).sort((a,b)=>Number(b.e.id===mine)-Number(a.e.id===mine));if(!group.length)continue;
+  chart+='<div class="teamHeader squadTitle" style="--team:'+color(t)+'"><span>Team '+t+'</span></div>';
+  for(const {e,bars,order} of group){
    const name=esc(room.players[e.id].name),planned=e.defender?'Garrison':rel(s,e.launchAt);
    const initial=live?'…':formatMs(e.launchAt-s.startedAt);
    const player=room.players[e.id],loc=player.tile?posLabel(player.tile).replace(' · ',' '):'Unplaced';
-   chart+='<div class="gline"><div class="glabel" title="'+name+' · '+planned+'"><div class="gtime'+(initial.length>4?' long':'')+'" id="timer-'+e.id+'" role="timer" aria-label="'+name+'">'+initial+'</div>'+
-    '<button class="gname person" data-id="'+esc(e.id)+'" aria-label="'+(can?'Edit ':'View ')+name+'"><span class="whoRow">'+portrait(room.players[e.id])+'<b class="clip">'+name+'</b>'+deltaLabel(e)+pencil+'</span>'+
+   chart+='<div class="gline'+(mine===e.id?' pinned':'')+'" style="--team:'+color(t)+'"><div class="glabel" title="'+name+' · '+planned+'"><span class="rank">'+portrait(player)+'<span class="rankFallback">'+(mine===e.id?'★':order)+'</span></span>'+
+    '<button class="gname person" data-id="'+esc(e.id)+'" aria-label="'+(can?'Edit ':'View ')+name+'"><span class="whoRow"><b class="clip">'+name+'</b>'+deltaLabel(e)+pencil+'</span>'+
     '<small class="location '+(player.tile?'':'warn')+'">'+timeLabel(player)+' · '+loc+'</small>'+
-    '<small class="stage" id="g-'+e.id+'" style="--sc:#bed1ea">'+(live?'':'After GO')+'</small></button></div><div class="track">'+bars.map(seg).join('')+'</div></div>'
+    '<small class="stage" id="g-'+e.id+'" style="--sc:#bed1ea">'+(live?'':'After GO')+'</small></button><div class="gtime'+(initial.length>4?' long':'')+'" id="timer-'+e.id+'" role="timer" aria-label="'+name+'">'+initial+'</div></div><div class="track">'+bars.map(seg).join('')+'</div></div>'
   }
  }
  const extra=roster.filter(p=>!s.entries.some(e=>e.id===p.id));
@@ -1432,7 +1496,7 @@ function timeline(){
  const extras=extra.length?'<div class="sectionLabel">Outside this sequence · '+extra.length+'</div>'+extra.map(p=>
   '<button class="person" data-id="'+esc(p.id)+'"><span class="identity">'+portrait(p)+'<b>'+esc(p.name)+'</b><small>'+posLabel(p.tile)+' · '+(p.role==='backup'?'Backup':!p.marchMs?'Missing march time':'Standby')+'</small></span>'+badge(p.team)+'<span class="'+(p.marchMs?'':'warn')+'">'+timeLabel(p)+'</span>'+pencil+'</button>').join(''):'';
  const hint=can?'Select a name to edit or drag it onto the map. Times start at GO.':'Tap a name for player details or a bar for timing.';
- $('timeline').innerHTML=header+'<section id="enemyPanel"></section>'+gantt+extras+'<div class="rosterFooter"><small>'+hint+'</small>'+(can&&!local?'<button id="import">Import from old room</button>':'')+'</div>';
+ $('timeline').innerHTML=header+gantt+extras+'<section id="enemyPanel"></section>'+'<div class="rosterFooter"><small>'+hint+'</small>'+(can&&!local?'<button id="import">Import from old room</button>':'')+'</div>';
  enemyPanel();
  if(can){
   $('add').onclick=()=>edit();
@@ -1487,7 +1551,10 @@ function tick(){
  if(!visible||!seq)return;
  if(!local&&!clockReady){syncCue(now());syncAdjustments(now());if(simple){tickSimple(now());syncEnemies(now())}return}
  const t=now(),s=seq;
- if(live&&$('now'))$('now').style.left=Math.min(100,Math.max(0,(t-s.startedAt)*100/Number($('now').dataset.span)))+'%';
+ if(live&&$('now')){
+  const cursor=Math.min(100,Math.max(0,(t-s.startedAt)*100/Number($('now').dataset.span)))+'%';
+  $('now').style.left=cursor;$('now').closest('.chart').style.setProperty('--cursor',cursor)
+ }
  if(performance.now()-lastUpdate<90&&lastUpdate)return;
  lastUpdate=performance.now();syncCue(t);syncAdjustments(t);if(simple)tickSimple(t);syncEnemies(t);
  const own=s.entries.find(e=>e.id===mine);
@@ -2103,9 +2170,7 @@ function restorePanels(){
 function simpleGroups(){
  const [teamName,foes,player,settings,march,backup]=groupText[language].split('|');
  const target=$('runners');target.replaceChildren();
- const groups=[...new Set(runners.map(o=>o.e.team))];
- const pinned=runners.find(o=>o.selected)?.e.team;
- groups.sort((a,b)=>Number(b===pinned)-Number(a===pinned)||a.localeCompare(b));
+ const groups=countdownTeams(runners.map(o=>o.e));
  for(const team of groups){
   const members=runners.filter(o=>o.e.team===team).sort((a,b)=>Number(b.selected)-Number(a.selected));
   const section=document.createElement('section');section.className='squad';section.dataset.squad=team;
@@ -2166,7 +2231,7 @@ function simpleGroups(){
 
 function drawSimple(){
  if(!simple)return;
- const entries=seq.entries.slice().sort((a,b)=>a.launchAt-b.launchAt);
+ const entries=launchEntries(seq);
  runners=entries.map((e,i)=>{
   const row=document.createElement('article'),selected=e.id===mine;
   row.className='runner';row.dataset.id=e.id;row.setAttribute('aria-pressed',String(selected));

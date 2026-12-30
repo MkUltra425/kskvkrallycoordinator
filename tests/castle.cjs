@@ -63,6 +63,9 @@ await click(c,'#hostQuick');await c.waitForSelector('.runner');
 assert.equal(await l.locator('#simpleAction').isVisible(),false);
 assert.equal(await l.innerText('#simpleTitle'),'集结倒计时');
 await click(l,'.runner:has-text("MkUltra")'); assert.equal(await l.innerText('.runner[aria-pressed=true] .rname'),'MkUltra');
+for(const page of [l,c]){
+ assert.deepEqual(await page.locator('#timeline .gname').evaluateAll(ns=>ns.map(n=>n.dataset.id)),await page.locator('#runners .runner').evaluateAll(ns=>ns.map(n=>n.dataset.id)));
+}
 const fakeKey='TEST_KEY_DO_NOT_SHARE';
 for(const p of [c,l])await p.route('https://images.test/p.png',r=>r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4z8DwHwAFAAH/VscvDQAAAABJRU5ErkJggg==','base64')}));
 const requests=[];
@@ -306,7 +309,8 @@ await click(c,'#go');await tick(0);await checkTiles(['0:10','0:15','0:18','0:20'
 await l.locator('#terrain').screenshot({path:'shots/phone-count.png'});await c.screenshot({path:'shots/launch.png',fullPage:true});
 await click(l,'button[data-tab="timeline"]');
 const timer=l.locator('.gtime').first(),name=l.locator('.gname').first();
-const left=await timer.boundingBox();assert(left.x+left.width<=(await name.boundingBox()).x);
+assert.deepEqual(await l.locator('#timeline .gline').evaluateAll(ns=>ns.map(n=>n.offsetHeight)),[62,62,62,62]);
+const left=await timer.boundingBox();assert(left.x>=(await name.boundingBox()).x+(await name.boundingBox()).width-1);
 await l.locator('.scroller').evaluate(el=>el.scrollLeft=165);
 await l.waitForTimeout(100);assert.equal((await timer.boundingBox()).x,left.x);
 await l.locator('.scroller').evaluate(el=>el.scrollLeft=0);
