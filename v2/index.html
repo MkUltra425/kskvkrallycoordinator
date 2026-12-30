@@ -466,6 +466,21 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
  #timeline .gname .location{grid-area:2/2}
  #timeline .gname .whoRow{grid-column:1/-1}
 }
+.refill{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 13px;border:1px solid #378b83;border-left:5px solid #57e9cf;background:#102b30;color:#80f5dc;border-radius:8px;font-variant-numeric:tabular-nums}
+.refill div{min-width:0}
+.refill bdi,.refill b,.refill small{display:block;overflow-wrap:anywhere}
+.refill bdi{font-size:13px;font-weight:650;margin-bottom:2px}
+.refill b{font-size:17px;line-height:1.2}
+.refill small{font-size:12px;color:inherit;opacity:.9;margin-top:3px}
+.refill small:empty,#runners .refill bdi{display:none}
+.refill strong{font-size:clamp(29px,6vw,42px);line-height:1.1;letter-spacing:-.04em;white-space:nowrap}
+.refill[data-state=soon]{background:#ffcf69;color:#231905;border-color:#ffd996}
+.refill[data-state=now]{background:#52f1b7;color:#072d29;border-color:#8affcf}
+.refill:is([data-state=blocked],[data-state=late]){background:#1a2433;color:#c0cbd9;border-color:#40506a}
+.refill:is([data-state=blocked],[data-state=late]) b{font-size:14px}
+.refill:is([data-state=blocked],[data-state=late]) strong{display:none}
+#fullRefills .refill{margin:6px 0 12px}
+@media(max-width:480px){.refill{padding:8px}.refill b{font-size:15px}.refill small{font-size:11px}}
 </style></head><body>
 <header><div class="wrap row"><div class="brand"><svg class="emblem" viewBox="0 0 40 44"><path d="M3 6 20 2l17 4v16q0 11-17 20Q3 33 3 22Z" fill="#1b335c"/><path fill="currentColor" stroke="none" d="M9 12h5v4h4v-4h4v4h4v-4h5v8l-3 2v8l-6 4v-7a2 2 0 1 0-4 0v7l-6-4v-8l-3-2Z"/></svg>Rally Coordinator <span class="badge">V2</span></div>
 <div id="simpleBar"><button id="cueSettings" aria-label="Countdown sound" title="Countdown sound">🔊</button><select id="language" aria-label="Language"></select><button id="viewMode"></button></div><div id="roomTools" hidden class="tools"><b id="code"></b><span id="members" class="sub"></span><button id="share">Share link</button><button id="leave">Leave</button></div></div></header>
@@ -494,7 +509,7 @@ body:not(.simple) #language,body:not(.simple) #launchOnly,body:not(.simple) #qui
 <div class="row"><span id="who" class="sub"></span><span id="network" class="sub"></span></div>
 <section id="personal" class="panel"></section>
 <div id="command" class="row"><nav><button data-tab="castle">Castle</button><button data-tab="timeline">Timeline</button><button data-tab="list">List</button></nav><div class="tools" id="actions"></div></div>
-<div id="flash" role="status"></div><div id="notice"></div>
+<div id="fullRefills"></div><div id="flash" role="status"></div><div id="notice"></div>
 <div id="layout" class="layout">
 <section class="panel" id="terrain"><div class="row"><h2>Castle View</h2><div class="tools"><span id="placed" class="sub"></span><button id="clear" class="mini">Clear map</button></div></div>
 <div id="mapmode"><button id="sceneBtn">Battlefield</button><button id="gridBtn">Grid</button><button id="preview">▷ Preview rallies</button></div>
@@ -999,6 +1014,77 @@ function enemies(d=room){
 function occupied(d,tile,except){
  return [...players(d),...enemies(d)].some(p=>p.tile===tile&&p.id!==except)
 }
+// One-way travel only. Enemy launchAt is the end of their rally fill.
+const refillWords={
+ en:'Send refill in|SEND REFILL NOW|No refill window|Send window closed',
+ zh:'增援倒计时|立即增援|无增援空档|已错过增援时间',
+ 'zh-Hant':'增援倒數|立即增援|無增援空檔|已錯過增援時間',
+ ko:'지원 출발까지|지금 지원 출발|지원 간격 부족|출발 시간 지남',
+ ja:'増援出発まで|今すぐ増援|増援の間隔なし|出発時間経過',
+ es:'Enviar refuerzos en|ENVIAR AHORA|Sin intervalo|Demasiado tarde',
+ fr:'Renforts dans|ENVOYER MAINTENANT|Pas de créneau|Trop tard',
+ de:'Verstärkung in|JETZT SENDEN|Kein Zeitfenster|Zu spät',
+ it:'Invia rinforzi tra|INVIA ORA|Nessun intervallo|Troppo tardi',
+ pt:'Enviar reforços em|ENVIAR AGORA|Sem intervalo|Tarde demais',
+ ar:'إرسال التعزيزات بعد|أرسل التعزيزات الآن|لا توجد فرصة للتعزيز|فات وقت الإرسال',
+ ru:'Подкрепление через|ОТПРАВИТЬ СЕЙЧАС|Нет промежутка|Слишком поздно',
+ tr:'Takviye gönderimine|ŞİMDİ GÖNDER|Aralık yok|Çok geç',
+ id:'Kirim bantuan dalam|KIRIM SEKARANG|Tidak ada celah|Terlambat',
+ vi:'Gửi viện binh sau|GỬI NGAY|Không có khoảng trống|Đã quá muộn',
+ th:'ส่งกำลังเสริมใน|ส่งเลย|ไม่มีช่วงว่าง|ส่งไม่ทัน',
+ fil:'Magpadala ng suporta sa|IPADALA NA|Walang pagitan|Huli na'
+};
+function refillWindow(hits,march,until,t){
+ if(!(march>0)||hits.length<2)return null;
+ let missed=false;
+ for(let i=0;i<hits.length-1;i++){
+  const first=hits[i],next=hits[i+1],arrival=first.at+1000;
+  if(arrival>=until)break;
+  if(arrival>=next.at)continue;
+  const send=arrival-march;
+  // Never display a green cue if an immediate march would miss the gap or the handoff.
+  if(t>=Math.min(send+1000,next.at-march,until-march)){missed=true;continue}
+  return {first,next,left:send-t,state:t>=send?'now':send-t<=3000?'soon':'wait'}
+ }
+ return {state:missed?'late':'blocked'};
+}
+function syncRefills(t){
+ const hits=local||connected&&clockReady?enemies().filter(p=>!p.inCastle&&p.launchAt&&p.marchMs>0)
+  .map(p=>({name:p.name,at:p.launchAt+p.marchMs})).filter(p=>p.at>t).sort((a,b)=>a.at-b.at):[];
+ const words=refillWords[simple?language:'en'].split('|');
+ for(const el of refillRows){
+  const e=el.entry;
+  const stage=hits.length<2?null:live?current(seq,e,t):seq.manual?.[e.id]?{key:'hold',r:Infinity}:null;
+  const slot=stage?.key==='hold'?refillWindow(hits,e.marchMs,stage.r,t):null;
+  if(!slot){if(!el.hidden)el.hidden=true;continue}
+  const {first,next,state,left}=slot;
+  const title=words[state==='blocked'?2:state==='late'?3:state==='now'?1:0];
+  const clock=!first?'—':left<=0?'GO!':formatMs(left);
+  const detail=first?'⚔ '+first.name+'  →  ♜ +1s  →  ⚔ '+next.name:'';
+  const key=JSON.stringify([state,title,clock,detail]);
+  if(el.last!==key){
+   el.last=key;el.dataset.state=state;
+   el.querySelector('b').textContent=title;
+   el.querySelector('strong').textContent=clock;
+   el.querySelector('small').textContent=detail
+  }
+  if(el.hidden)el.hidden=false
+ }
+}
+let refillRows=[];
+function attachRefills(){
+ const panel=$('fullRefills');panel.replaceChildren();refillRows=[];
+ for(const e of seq.entries){
+  const el=document.createElement('div');
+  el.className='refill';el.hidden=true;el.entry=e;el.dataset.player=e.id;
+  el.innerHTML='<div><bdi></bdi><b dir="auto"></b><small dir="ltr"></small></div><strong dir="ltr" role="timer"></strong>';
+  el.querySelector('bdi').textContent=room.players[e.id].name;
+  if(simple)runners.find(o=>o.e===e).row.after(el);
+  else panel.append(el);
+  refillRows.push(el)
+ }
+}
+
 function enemyState(p,t){
  if(p.inCastle)return {key:'hold',stage:'In Castle',caption:'♜',progress:1};
  if(!p.launchAt)return {key:'idle',stage:'Ready',caption:'5:00',progress:0};
@@ -1564,7 +1650,7 @@ function render(){
  $('actions').innerHTML='<span id="phase">'+(live?'Live':'Planning')+'</span>'+(coordinator?(live?'<button id="abort" class="danger">Abort &amp; Reset</button>':'<button class="go" id="go" '+(blocking.length?'disabled':'')+'>GO · 10s</button>'):'');
  if($('go'))$('go').onclick=()=>fireSequence();
  if($('abort'))$('abort').onclick=abort;
- $('flash').dataset.ui='';$('flash').innerHTML='';mapView();grounds.refresh();side();timeline();listView();showTab(tab);drawSimple();lastUpdate=0;tick()
+ $('flash').dataset.ui='';$('flash').innerHTML='';mapView();grounds.refresh();side();timeline();listView();showTab(tab);drawSimple();attachRefills();lastUpdate=0;tick()
 }
 function status(b,large=false){
  const label=large?(b.key==='pre'||b.key==='wait'?'Launch in':stages[b.key][0].toUpperCase()):stages[b.key][0];
@@ -1573,14 +1659,14 @@ function status(b,large=false){
 function ink(el,text,col){if(el){if(el.textContent!==text)el.textContent=text;el.style.setProperty('--sc',col)}}
 function tick(){
  if(!visible||!seq)return;
- if(!local&&!clockReady){syncCue(now());syncAdjustments(now());if(simple){tickSimple(now());syncEnemies(now())}return}
+ if(!local&&!clockReady){syncRefills(now());syncCue(now());syncAdjustments(now());if(simple){tickSimple(now());syncEnemies(now())}return}
  const t=now(),s=seq;
  if(live&&$('now')){
   const cursor=Math.min(100,Math.max(0,(t-s.startedAt)*100/Number($('now').dataset.span)))+'%';
   $('now').style.left=cursor;$('now').closest('.chart').style.setProperty('--cursor',cursor)
  }
  if(performance.now()-lastUpdate<90&&lastUpdate)return;
- lastUpdate=performance.now();syncCue(t);syncAdjustments(t);if(simple)tickSimple(t);syncEnemies(t);
+ lastUpdate=performance.now();syncCue(t);syncAdjustments(t);if(simple)tickSimple(t);syncEnemies(t);syncRefills(t);
  const own=s.entries.find(e=>e.id===mine);
  if(!coordinator&&!own)ink($('mine'),room.players[mine]?'Standby':'Pick your player above',stages.wait[1]);
  if(!live){
