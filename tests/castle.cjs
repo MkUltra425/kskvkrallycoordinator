@@ -272,6 +272,11 @@ await l.locator('#terrain').screenshot({path:'shots/terrain-phone.png'});
 assert.equal(await c.innerText('.pin[data-name="John"] .launchOrder'),'1');
 assert.equal(await c.innerText('.pin[data-name="TheKing"] .launchOrder'),'4');
 for(const p of [c,l]){
+ const marker=p.locator('.pin[data-name="MkUltra"] .launchOrder');
+ await marker.locator('img').waitFor({state:'visible'});
+ assert.equal(await marker.locator('img').getAttribute('src'),'https://images.test/p.png');
+ assert.equal(await marker.evaluate(el=>el.offsetWidth),p===l?30:38);
+ assert(await p.isVisible('#cityKey .cityOrder'));
  assert.equal(await p.locator('.pin b').count(),0);
  assert.deepEqual(await p.locator('#cityKey b').allTextContents(),lineup.map(r=>r[0]));
  assert.equal(await p.locator('.pin:visible').count(),4);
