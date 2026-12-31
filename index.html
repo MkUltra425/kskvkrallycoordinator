@@ -715,7 +715,7 @@ function syncReadyTone(t){
 }
 function syncCue(t){
  syncReadyTone(t);
- const target=live&&(local||connected&&clockReady)&&seq.entries.filter(e=>!e.defender&&!seq.manual?.[e.id]).sort((a,b)=>a.launchAt-b.launchAt).find(e=>mine?e.id===mine:coordinator);
+ const target=live&&mine&&(local||connected&&clockReady)&&seq.entries.find(e=>e.id===mine&&!e.defender&&!seq.manual?.[e.id]);
  const id=target?seq.key+'/'+target.id:'';
  if(cueId!==id){if(!previewing)silenceCue();cueId=id;alerted=sounded=''}
  if(!target)return;
@@ -726,7 +726,7 @@ function syncCue(t){
 }
 $('cueSettings').onclick=()=>{
  enableAudio();
- box('Countdown sound','<div class="stack"><p class="sub">Two beeps signal the start of the 10-second countdown for everyone. Pin a player to hear their launch. With no pin, the coordinator hears the first launch.</p><div class="row"><b id="cueName"></b><button id="muteCue"></button></div><button id="testReady">▶ Test start chime</button><button class="primary" id="testCue">▶ Test launch sound</button><label>Custom countdown clip<input type="file" id="clipInput" accept="audio/*"></label><small>Use a short audio file from your device. It stays in this tab until reload.</small><label id="goLabel">Seconds from clip start to GO<input type="number" id="goPoint" step="0.01" min="0" value="'+goOffset+'"></label><button id="stock">Use built-in sound</button></div>');
+ box('Countdown sound','<div class="stack"><p class="sub">Everyone with sound on hears two beeps when GO starts the 10-second countdown. Only your pinned player triggers the launch sound. No pin means no launch sound, even for the coordinator.</p><div class="row"><b id="cueName"></b><button id="muteCue"></button></div><button id="testReady">▶ Test start chime</button><button class="primary" id="testCue">▶ Test launch sound</button><label>Custom countdown clip<input type="file" id="clipInput" accept="audio/*"></label><small>Use a short audio file from your device. It stays in this tab until reload.</small><label id="goLabel">Seconds from clip start to GO<input type="number" id="goPoint" step="0.01" min="0" value="'+goOffset+'"></label><button id="stock">Use built-in sound</button></div>');
  const update=()=>{
   $('cueName').textContent=customClip?'Custom clip':'Mario Kart race start';
   $('muteCue').textContent=cueMuted?'Unmute':'Mute';
