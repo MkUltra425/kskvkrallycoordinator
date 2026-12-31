@@ -678,7 +678,43 @@ function playCue(seconds,preview=false){
  src.start(audio.currentTime+Math.max(0,seconds-lead),Math.max(0,lead-seconds));
  return true
 }
+// One room-wide ready signal per wave, independent of personal launch audio.
+let readyKey='',readyTone=null;
+function stopReadyTone(){
+ if(!readyTone)return;
+ try{readyTone.osc.stop()}catch{}
+ readyTone=null
+}
+function playReadyTone(preview=false){
+ if(audio?.state!=='running')return false;
+ stopReadyTone();
+ const osc=audio.createOscillator(),gain=audio.createGain(),at=audio.currentTime+.01;
+ osc.type='sine';osc.frequency.value=880;
+ osc.connect(gain);gain.connect(audio.destination);
+ // Two short pulses with smooth edges, distinct from the launch clip.
+ for(const t of [at,at+.18]){
+  gain.gain.setValueAtTime(0,t);
+  gain.gain.linearRampToValueAtTime(.24,t+.007);
+  gain.gain.exponentialRampToValueAtTime(.001,t+.115);
+  gain.gain.linearRampToValueAtTime(0,t+.125)
+ }
+ osc.onended=()=>{osc.disconnect();gain.disconnect();if(readyTone?.osc===osc)readyTone=null};
+ readyTone={osc,preview};osc.start(at);osc.stop(at+.31);
+ return true
+}
+function syncReadyTone(t){
+ if(!live||!(local||connected&&clockReady)){
+  if(readyTone&&!readyTone.preview)stopReadyTone();
+  return
+ }
+ if(readyKey===seq.key||t<seq.startedAt)return;
+ // Give the clock and audio context time to sync, but never cue a stale start.
+ if(cueMuted||t-seq.startedAt>=1500||t>=seq.baseLaunchAt){readyKey=seq.key;return}
+ try{if(playReadyTone())readyKey=seq.key}
+ catch{readyKey=seq.key;toast('Start chime unavailable. Check sound settings.')}
+}
 function syncCue(t){
+ syncReadyTone(t);
  const target=live&&(local||connected&&clockReady)&&seq.entries.filter(e=>!e.defender&&!seq.manual?.[e.id]).sort((a,b)=>a.launchAt-b.launchAt).find(e=>mine?e.id===mine:coordinator);
  const id=target?seq.key+'/'+target.id:'';
  if(cueId!==id){if(!previewing)silenceCue();cueId=id;alerted=sounded=''}
@@ -690,7 +726,7 @@ function syncCue(t){
 }
 $('cueSettings').onclick=()=>{
  enableAudio();
- box('Countdown sound','<div class="stack"><p class="sub">Pin a player to hear their launch. With no pin, the coordinator hears the first launch.</p><div class="row"><b id="cueName"></b><button id="muteCue"></button></div><button class="primary" id="testCue">▶ Test countdown</button><label>Custom countdown clip<input type="file" id="clipInput" accept="audio/*"></label><small>Use a short audio file from your device. It stays in this tab until reload.</small><label id="goLabel">Seconds from clip start to GO<input type="number" id="goPoint" step="0.01" min="0" value="'+goOffset+'"></label><button id="stock">Use built-in sound</button></div>');
+ box('Countdown sound','<div class="stack"><p class="sub">Two beeps signal the start of the 10-second countdown for everyone. Pin a player to hear their launch. With no pin, the coordinator hears the first launch.</p><div class="row"><b id="cueName"></b><button id="muteCue"></button></div><button id="testReady">▶ Test start chime</button><button class="primary" id="testCue">▶ Test launch sound</button><label>Custom countdown clip<input type="file" id="clipInput" accept="audio/*"></label><small>Use a short audio file from your device. It stays in this tab until reload.</small><label id="goLabel">Seconds from clip start to GO<input type="number" id="goPoint" step="0.01" min="0" value="'+goOffset+'"></label><button id="stock">Use built-in sound</button></div>');
  const update=()=>{
   $('cueName').textContent=customClip?'Custom clip':'Mario Kart race start';
   $('muteCue').textContent=cueMuted?'Unmute':'Mute';
@@ -699,7 +735,11 @@ $('cueSettings').onclick=()=>{
   $('goPoint').value=goOffset
  };
  const stop=()=>{silenceCue();sounded=''};
- $('muteCue').onclick=()=>{cueMuted=!cueMuted;stop();update()};
+ $('muteCue').onclick=()=>{cueMuted=!cueMuted;stopReadyTone();stop();update()};
+ $('testReady').onclick=async()=>{
+  try{enableAudio();await audio.resume();if(!playReadyTone(true))throw Error()}
+  catch{fail(Error('Audio unavailable. Check browser audio permissions.'))}
+ };
  $('testCue').onclick=async()=>{
   try{enableAudio();await audio.resume();if(!customClip)await loadRaceCue();if(!playCue(customClip?goOffset:stockLead,true))throw Error()}
   catch{fail(Error('Audio unavailable. Check browser audio permissions.'))}
